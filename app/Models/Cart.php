@@ -94,6 +94,10 @@ class Cart extends Model
         'review_reason',
         'midtrans_transaction_id',
         'midtrans_status',
+        'cash_fee_amount',
+        'cash_fee_settled',
+        'cash_scan_allowed_at',
+        'cash_scan_allowed_by',
     ];
 
     protected $casts = [
@@ -104,6 +108,9 @@ class Cart extends Model
         'payment_link_expires_at' => 'datetime',
         'gross_amount' => 'integer',
         'internet_fee' => 'integer',
+        'cash_fee_amount' => 'integer',
+        'cash_fee_settled' => 'boolean',
+        'cash_scan_allowed_at' => 'datetime',
         'pajak' => 'integer',
         'pajak_persen' => 'integer',
         'payment_gateway_id' => 'integer',
@@ -255,5 +262,18 @@ class Cart extends Model
         }
 
         return $this->users?->gender ? (string) $this->users->gender : null;
+    }
+
+    public function isCashScanAllowed(): bool
+    {
+        if (strtolower((string) $this->payment_type) !== 'cash') {
+            return true;
+        }
+
+        if ((int) ($this->cash_fee_amount ?? 0) <= 0) {
+            return true;
+        }
+
+        return (bool) $this->cash_fee_settled || $this->cash_scan_allowed_at !== null;
     }
 }

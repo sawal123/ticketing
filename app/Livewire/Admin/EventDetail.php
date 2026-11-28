@@ -82,6 +82,10 @@ class EventDetail extends Component
 
     public $paymentOtpEnabled = false;
 
+    public $cashFeeFixed = '0';
+
+    public $cashFeePercent = '0';
+
     public $bankRejectionReason = '';
 
     public $organizerLetterRejectionReason = '';
@@ -342,6 +346,8 @@ class EventDetail extends Component
 
         $event = $this->getCurrentEventModel();
         $this->paymentOtpEnabled = (bool) $event->payment_otp_enabled;
+        $this->cashFeeFixed = (string) ((int) ($event->cash_fee_fixed ?? 0));
+        $this->cashFeePercent = (string) ((float) ($event->cash_fee_percent ?? 0));
         $event->load(['eventPaymentGateways' => function ($query) {
             $query->select([
                 'id',
@@ -569,6 +575,67 @@ class EventDetail extends Component
             ->checkForContractualChanges($this->getCurrentEventModel(), Auth::user()?->uid);
 
         session()->flash('message', 'Pengaturan OTP pembayaran event berhasil diperbarui.');
+    }
+
+    public function saveCashFeeConfig(): void
+    {
+        $this->authorizePaymentManagement();
+
+        $this->validate([
+            'cashFeeFixed' => ['required', 'numeric', 'min:0', 'max:1000000000'],
+            'cashFeePercent' => ['required', 'numeric', 'min:0', 'max:100'],
+        ]);
+
+        $event = $this->getCurrentEventModel();
+        $actor = Auth::user();
+        abort_unless($actor, 403);
+
+        DB::transaction(function () use ($event) {
+            $event = Event::query()->lockForUpdate()->findOrFail($event->id);
+            $event->update([
+                'cash_fee_fixed' => (int) $this->cashFeeFixed,
+                'cash_fee_percent' => (float) $this->cashFeePercent,
+            ]);
+        });
+
+        $this->cashFeeFixed = (string) (int) $this->cashFeeFixed;
+        $this->cashFeePercent = (string) (float) $this->cashFeePercent;
+
+        session()->flash('message', 'Pengaturan biaya layanan transaksi tunai (cash) berhasil disimpan.');
+    }
+
+    public function allowCashScan(string $cartUid): void
+    {
+        $this->authorizePaymentManagement();
+
+        $cart = Cart::where('uid', $cartUid)
+            ->where('event_uid', $this->eventUid)
+            ->where('payment_type', 'cash')
+            ->firstOrFail();
+
+        $cart->update([
+            'cash_fee_settled' => true,
+            'cash_scan_allowed_at' => now(),
+            'cash_scan_allowed_by' => auth()->user()?->uid,
+        ]);
+
+        session()->flash('message', 'Izin scan tiket transaksi tunai berhasil diberikan.');
+    }
+
+    public function allowAllCashScan(): void
+    {
+        $this->authorizePaymentManagement();
+
+        Cart::where('event_uid', $this->eventUid)
+            ->where('payment_type', 'cash')
+            ->where('cash_fee_settled', false)
+            ->update([
+                'cash_fee_settled' => true,
+                'cash_scan_allowed_at' => now(),
+                'cash_scan_allowed_by' => auth()->user()?->uid,
+            ]);
+
+        session()->flash('message', 'Semua tiket transaksi tunai untuk event ini telah diizinkan untuk dipindai.');
     }
 
     public function approveBankAccount(): void

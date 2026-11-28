@@ -343,15 +343,38 @@
                         <span class="text-slate-500">Subtotal</span>
                         <span class="font-bold text-slate-800 dark:text-white">Rp {{ number_format($cashTransactionResult['subtotal'] ?? 0) }}</span>
                     </div>
+                    @if(!empty($cashTransactionResult['discount']))
+                        <div class="flex justify-between text-sm text-emerald-600 dark:text-emerald-400">
+                            <span>Diskon Promo ({{ $cashTransactionResult['voucher_code'] ?? '' }})</span>
+                            <span class="font-bold">- Rp {{ number_format($cashTransactionResult['discount']) }}</span>
+                        </div>
+                    @endif
                     <div class="flex justify-between text-sm">
-                        <span class="text-slate-500">Pajak / Fee</span>
+                        <span class="text-slate-500">Pajak ({{ $cashTransactionResult['tax_percent'] ?? 0 }}%)</span>
                         <span class="font-bold text-slate-800 dark:text-white">Rp {{ number_format($cashTransactionResult['tax'] ?? 0) }}</span>
+                    </div>
+                    <div class="flex justify-between text-sm">
+                        <span class="text-slate-500">Biaya Layanan (Tunai)</span>
+                        <span class="font-bold text-slate-800 dark:text-white">
+                            @if(($cashTransactionResult['cash_fee'] ?? 0) > 0)
+                                Rp {{ number_format($cashTransactionResult['cash_fee']) }}
+                            @else
+                                <span class="text-emerald-600 uppercase font-black">Free</span>
+                            @endif
+                        </span>
                     </div>
                     <div class="flex justify-between text-base border-t border-slate-100 dark:border-slate-700 pt-2">
                         <span class="font-bold text-slate-800 dark:text-white">Total Bayar</span>
                         <span class="font-black text-indigo-600">Rp {{ number_format($cashTransactionResult['total'] ?? 0) }}</span>
                     </div>
                 </div>
+
+                @if(($cashTransactionResult['cash_fee'] ?? 0) > 0 && !($cashTransactionResult['cash_fee_settled'] ?? false))
+                    <div class="p-3 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl text-amber-800 dark:text-amber-200 text-xs flex items-center gap-2.5">
+                        <i data-lucide="shield-alert" class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0"></i>
+                        <span>Scan QR tiket transaksi ini ditahan sampai pembayaran biaya layanan tunai dikonfirmasi oleh Admin.</span>
+                    </div>
+                @endif
 
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
                     <div class="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-100 dark:border-emerald-800 text-center">

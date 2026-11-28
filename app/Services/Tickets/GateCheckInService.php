@@ -169,6 +169,10 @@ class GateCheckInService
             throw new GateTokenException('Tiket belum lunas.', 422);
         }
 
+        if (! $cart->isCashScanAllowed()) {
+            throw new GateTokenException('Tiket belum diizinkan untuk dipindai. Selesaikan pembayaran fee dengan Admin.', 403);
+        }
+
         if ($cart->scanned_at !== null || (string) $cart->konfirmasi === '1') {
             throw new GateTokenException('Tiket sudah pernah digunakan.', 409);
         }

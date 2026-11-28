@@ -281,6 +281,34 @@
                 </div>
             </x-admin.card>
 
+            <x-admin.card title="Biaya Layanan Transaksi Tunai (Cash POS)">
+                <div class="space-y-4">
+                    <p class="text-sm text-slate-600 dark:text-slate-300">
+                        Atur biaya tambahan untuk penjualan tiket langsung/tunai (POS) oleh kasir atau penyewa. Biaya ini dihitung otomatis dengan formula: <strong>Biaya Tetap (Rp) + (Biaya Persentase % × Subtotal)</strong>.
+                    </p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Biaya Tetap Tunai (Rp)</label>
+                            <input type="number" min="0" wire:model="cashFeeFixed" placeholder="0" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                            @error('cashFeeFixed') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Biaya Persentase Tunai (%)</label>
+                            <input type="number" step="0.01" min="0" max="100" wire:model="cashFeePercent" placeholder="0" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                            @error('cashFeePercent') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                        </div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                        <span class="text-xs text-slate-400">
+                            * Tiket tunai dengan biaya fee membutuhkan persetujuan Admin sebelum QR code dapat dipindai di pintu masuk.
+                        </span>
+                        <x-admin.button type="button" wire:click="saveCashFeeConfig" wire:loading.attr="disabled" variant="primary">
+                            Simpan Biaya Cash
+                        </x-admin.button>
+                    </div>
+                </div>
+            </x-admin.card>
+
             <x-admin.card title="Konfigurasi Payment Gateway Event">
                 <div class="space-y-4">
                     @forelse($paymentGateways as $gateway)
@@ -1039,6 +1067,28 @@
                     </div>
                 </x-admin.card>
 
+                @if($this->canSeePaymentTab())
+                    @php
+                        $unsettledCashCount = \App\Models\Cart::where('event_uid', $this->eventUid)
+                            ->where('payment_type', 'cash')
+                            ->where('cash_fee_amount', '>', 0)
+                            ->where('cash_fee_settled', false)
+                            ->whereNull('cash_scan_allowed_at')
+                            ->count();
+                    @endphp
+                    @if($unsettledCashCount > 0)
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-2xl text-amber-800 dark:text-amber-200 text-xs">
+                            <div class="flex items-center gap-2.5">
+                                <i data-lucide="shield-alert" class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0"></i>
+                                <span>Terdapat <strong>{{ $unsettledCashCount }}</strong> transaksi tunai yang scan tiketnya ditahan sampai biaya layanan diselesaikan dengan Admin.</span>
+                            </div>
+                            <x-admin.button type="button" wire:click="allowAllCashScan" wire:loading.attr="disabled" size="sm" variant="primary">
+                                Izinkan Semua Scan Tunai
+                            </x-admin.button>
+                        </div>
+                    @endif
+                @endif
+
                 <x-admin.table title="Daftar Transaksi Terfilter" :headers="['User', 'Invoice', 'Payment', 'Verifikasi', 'Tanggal', 'Aksi']" :count="$transactions->total()">
                     @forelse($transactions as $trx)
                         @php
@@ -1076,10 +1126,28 @@
                                 </span>
                             </td>
                             <td class="px-5 py-4">
-                                <span
-                                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-700">
-                                    {{ strtoupper($trx->payment_type ?? 'N/A') }}
-                                </span>
+                                <div class="flex flex-col gap-1 items-start">
+                                    <span
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-700">
+                                        {{ strtoupper($trx->payment_type ?? 'N/A') }}
+                                    </span>
+                                    @if($isCash && (int) ($trx->cash_fee_amount ?? 0) > 0)
+                                        @if($trx->isCashScanAllowed())
+                                            <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                                                <i data-lucide="check-circle" class="w-3 h-3"></i> Scan Diizinkan
+                                            </span>
+                                        @else
+                                            <span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                                                <i data-lucide="lock" class="w-3 h-3"></i> Scan Ditahan
+                                            </span>
+                                            @if($this->canSeePaymentTab())
+                                                <button type="button" wire:click="allowCashScan('{{ $trx->uid }}')" wire:loading.attr="disabled" class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+                                                    Izinkan Scan
+                                                </button>
+                                            @endif
+                                        @endif
+                                    @endif
+                                </div>
                             </td>
                             <td class="px-5 py-4">
                                 <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border {{ $verificationClass }}">
