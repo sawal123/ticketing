@@ -1131,20 +1131,26 @@
                                         class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-700">
                                         {{ strtoupper($trx->payment_type ?? 'N/A') }}
                                     </span>
-                                    @if($isCash && (int) ($trx->cash_fee_amount ?? 0) > 0)
-                                        @if($trx->isCashScanAllowed())
-                                            <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                                                <i data-lucide="check-circle" class="w-3 h-3"></i> Scan Diizinkan
-                                            </span>
-                                        @else
-                                            <span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                                                <i data-lucide="lock" class="w-3 h-3"></i> Scan Ditahan
-                                            </span>
-                                            @if($this->canSeePaymentTab())
-                                                <button type="button" wire:click="allowCashScan('{{ $trx->uid }}')" wire:loading.attr="disabled" class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
-                                                    Izinkan Scan
-                                                </button>
+                                    @if($isCash)
+                                        @if((int) ($trx->cash_fee_amount ?? 0) > 0)
+                                            @if($trx->isCashScanAllowed())
+                                                <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                                                    <i data-lucide="check-circle" class="w-3 h-3"></i> Scan Diizinkan
+                                                </span>
+                                            @else
+                                                <span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                                                    <i data-lucide="lock" class="w-3 h-3"></i> Scan Ditahan (Fee Rp {{ number_format($trx->cash_fee_amount, 0, ',', '.') }})
+                                                </span>
+                                                @if($this->canSeePaymentTab())
+                                                    <button type="button" wire:click="allowCashScan('{{ $trx->uid }}')" wire:loading.attr="disabled" class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+                                                        Izinkan Scan
+                                                    </button>
+                                                @endif
                                             @endif
+                                        @else
+                                            <span class="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                                                <i data-lucide="check" class="w-3 h-3"></i> Scan Aktif (Bebas Fee)
+                                            </span>
                                         @endif
                                     @endif
                                 </div>
