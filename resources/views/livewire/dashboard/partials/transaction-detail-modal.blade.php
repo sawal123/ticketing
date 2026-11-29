@@ -73,7 +73,11 @@
                     </span>
                     <span class="font-bold text-emerald-600" x-text="'-' + formatRp(trx?.discount)"></span>
                 </div>
-                <div class="flex justify-between text-sm">
+                <div x-show="trx?.paymentType === 'CASH'" style="display: none;" class="flex justify-between text-sm">
+                    <span class="text-slate-500">Biaya Layanan Tunai (Cash Fee)</span>
+                    <span class="font-bold text-slate-800 dark:text-white" x-text="formatRp(trx?.cashFee)"></span>
+                </div>
+                <div x-show="trx?.paymentType !== 'CASH'" class="flex justify-between text-sm">
                     <span class="text-slate-500">Internet Fee</span>
                     <span class="font-bold text-slate-800 dark:text-white" x-text="formatRp(trx?.internetFee)"></span>
                 </div>
@@ -174,10 +178,17 @@
                                 <span class="font-bold text-emerald-600">-Rp {{ number_format($discount, 0, ',', '.') }}</span>
                             </div>
                         @endif
-                        <div class="flex justify-between text-sm">
-                            <span class="text-slate-500">Internet Fee</span>
-                            <span class="font-bold text-slate-800 dark:text-white">Rp {{ number_format($selectedTransaction->internet_fee ?? 0, 0, ',', '.') }}</span>
-                        </div>
+                        @if ($isCash)
+                            <div class="flex justify-between text-sm">
+                                <span class="text-slate-500">Biaya Layanan Tunai (Cash Fee)</span>
+                                <span class="font-bold text-slate-800 dark:text-white">Rp {{ number_format($selectedTransaction->cash_fee_amount ?? 0, 0, ',', '.') }}</span>
+                            </div>
+                        @else
+                            <div class="flex justify-between text-sm">
+                                <span class="text-slate-500">Internet Fee</span>
+                                <span class="font-bold text-slate-800 dark:text-white">Rp {{ number_format($selectedTransaction->internet_fee ?? 0, 0, ',', '.') }}</span>
+                            </div>
+                        @endif
                         <div class="flex justify-between text-sm">
                             <span class="text-slate-500">Pajak / Fee @if (isset($selectedTransaction->pajak_persen) && $selectedTransaction->pajak_persen > 0) ({{ $selectedTransaction->pajak_persen }}%) @endif</span>
                             <span class="font-bold text-rose-600">Rp {{ number_format($selectedTransaction->pajak ?? 0, 0, ',', '.') }}</span>
@@ -189,10 +200,11 @@
                         <div class="flex justify-between text-lg font-extrabold pt-2">
                             <span class="text-slate-800 dark:text-white">Total Bayar</span>
                             @php
+                                $feeAmount = $isCash ? (int) ($selectedTransaction->cash_fee_amount ?? 0) : (int) ($selectedTransaction->internet_fee ?? 0);
                                 $totalBayar = $selectedTransaction->hargaCarts->sum(fn($i) => $i->quantity * $i->harga_ticket)
                                     - $discount
                                     + ($selectedTransaction->pajak ?? 0)
-                                    + ($selectedTransaction->internet_fee ?? 0);
+                                    + $feeAmount;
                             @endphp
                             <span class="text-indigo-600">Rp {{ number_format($totalBayar, 0, ',', '.') }}</span>
                         </div>

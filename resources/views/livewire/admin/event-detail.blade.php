@@ -962,60 +962,74 @@
 
         @elseif($activeTab === 'transaksi')
             <!-- Metrics Cards -->
-            <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6 mb-8">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
                 <div
-                    class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center">
-                        <i data-lucide="ticket" class="w-6 h-6 text-indigo-600 dark:text-indigo-400"></i>
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="ticket" class="w-5 h-5 text-indigo-600 dark:text-indigo-400"></i>
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Tiket Terjual</p>
-                        <p class="text-2xl font-extrabold text-slate-800 dark:text-white">
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Tiket Terjual</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">
                             {{ number_format($metrics['total_tickets']) }}</p>
                     </div>
                 </div>
                 <div
-                    class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
-                        <i data-lucide="banknote" class="w-6 h-6 text-emerald-600 dark:text-emerald-400"></i>
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="banknote" class="w-5 h-5 text-emerald-600 dark:text-emerald-400"></i>
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Tiket Rp</p>
-                        <p class="text-2xl font-extrabold text-slate-800 dark:text-white">Rp
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Total Tiket Rp</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">Rp
                             {{ number_format($metrics['total_revenue'], 0, ',', '.') }}</p>
                     </div>
                 </div>
                 <div
-                    class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center">
-                        <i data-lucide="shopping-cart" class="w-6 h-6 text-amber-600 dark:text-amber-400"></i>
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="shopping-cart" class="w-5 h-5 text-amber-600 dark:text-amber-400"></i>
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Transaksi</p>
-                        <p class="text-2xl font-extrabold text-slate-800 dark:text-white">
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Total Transaksi</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">
                             {{ number_format($metrics['total_transactions']) }}</p>
                     </div>
                 </div>
                 <div
-                    class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-900/30 flex items-center justify-center">
-                        <i data-lucide="pie-chart" class="w-6 h-6 text-rose-600 dark:text-rose-400"></i>
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="pie-chart" class="w-5 h-5 text-rose-600 dark:text-rose-400"></i>
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Pajak</p>
-                        <p class="text-2xl font-extrabold text-slate-800 dark:text-white">Rp
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Total Pajak</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">Rp
                             {{ number_format($metrics['total_pajak'], 0, ',', '.') }}</p>
                     </div>
                 </div>
                 <div
-                    class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-xl bg-sky-50 dark:bg-sky-900/30 flex items-center justify-center">
-                        <i data-lucide="wifi" class="w-6 h-6 text-sky-600 dark:text-sky-400"></i>
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-sky-50 dark:bg-sky-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="wifi" class="w-5 h-5 text-sky-600 dark:text-sky-400"></i>
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Int. Fee</p>
-                        <p class="text-2xl font-extrabold text-slate-800 dark:text-white">Rp
-                            {{ number_format($metrics['total_internet_fee'], 0, ',', '.') }}</p>
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Fee Online (Int. Fee)</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">Rp {{ number_format($metrics['total_internet_fee'], 0, ',', '.') }}</p>
+                        <p class="text-[10px] text-slate-400 truncate">Payment Gateway</p>
+                    </div>
+                </div>
+                <div
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-violet-50 dark:bg-violet-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="wallet" class="w-5 h-5 text-violet-600 dark:text-violet-400"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Fee Tunai (Cash POS)</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">Rp {{ number_format($metrics['total_cash_fee'], 0, ',', '.') }}</p>
+                        <p class="text-[10px] truncate">
+                            Tertahan: <span class="text-amber-600 font-bold">Rp {{ number_format($metrics['total_cash_fee_unsettled'] ?? 0, 0, ',', '.') }}</span>
+                            • Lunas: <span class="text-emerald-600 font-bold">Rp {{ number_format($metrics['total_cash_fee_settled'] ?? 0, 0, ',', '.') }}</span>
+                        </p>
                     </div>
                 </div>
             </div>

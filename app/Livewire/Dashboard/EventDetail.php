@@ -339,7 +339,10 @@ class EventDetail extends Component
                 ->selectRaw('COALESCE(SUM(COALESCE(line_snapshots.discount_total, 0)), 0) as total_discount')
                 ->selectRaw('COALESCE(SUM('.$ownerRevenueExpr.'), 0) as total_revenue')
                 ->selectRaw('COALESCE(SUM('.$taxExpr.'), 0) as total_pajak')
-                ->selectRaw('COALESCE(SUM(COALESCE(carts.internet_fee, 0)), 0) as total_internet_fee')
+                ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) != 'cash' THEN COALESCE(carts.internet_fee, 0) ELSE 0 END), 0) as total_internet_fee")
+                ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' THEN COALESCE(carts.cash_fee_amount, 0) ELSE 0 END), 0) as total_cash_fee")
+                ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' AND (carts.cash_fee_settled = 1 OR carts.cash_scan_allowed_at IS NOT NULL) THEN COALESCE(carts.cash_fee_amount, 0) ELSE 0 END), 0) as total_cash_fee_settled")
+                ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' AND (carts.cash_fee_settled = 0 OR carts.cash_fee_settled IS NULL) AND carts.cash_scan_allowed_at IS NULL THEN COALESCE(carts.cash_fee_amount, 0) ELSE 0 END), 0) as total_cash_fee_unsettled")
                 ->first();
 
             return [
@@ -348,6 +351,9 @@ class EventDetail extends Component
                 'total_tickets' => (int) ($row->total_tickets ?? 0),
                 'total_pajak' => (int) ($row->total_pajak ?? 0),
                 'total_internet_fee' => (int) ($row->total_internet_fee ?? 0),
+                'total_cash_fee' => (int) ($row->total_cash_fee ?? 0),
+                'total_cash_fee_settled' => (int) ($row->total_cash_fee_settled ?? 0),
+                'total_cash_fee_unsettled' => (int) ($row->total_cash_fee_unsettled ?? 0),
                 'total_discount' => (int) ($row->total_discount ?? 0),
             ];
         }
@@ -355,14 +361,20 @@ class EventDetail extends Component
         $carts = (clone $query)->with('hargaCarts')->get();
         $totalTransactions = $carts->count();
         $snapshotTotals = app(FinancialSnapshotService::class)->collectionTotals($carts);
-        $totalInternetFee = (clone $query)->sum('internet_fee');
+        $totalInternetFee = $carts->where('payment_type', '!=', 'cash')->sum('internet_fee');
+        $totalCashFee = $carts->where('payment_type', 'cash')->sum('cash_fee_amount');
+        $totalCashFeeSettled = $carts->where('payment_type', 'cash')->filter(fn ($c) => (bool) $c->cash_fee_settled || $c->cash_scan_allowed_at !== null)->sum('cash_fee_amount');
+        $totalCashFeeUnsettled = $carts->where('payment_type', 'cash')->filter(fn ($c) => ! (bool) $c->cash_fee_settled && $c->cash_scan_allowed_at === null)->sum('cash_fee_amount');
 
         return [
             'total_transactions' => $totalTransactions,
             'total_revenue' => $snapshotTotals['owner_revenue'],
             'total_tickets' => $snapshotTotals['total_quantity'],
             'total_pajak' => $snapshotTotals['tax_total'],
-            'total_internet_fee' => $totalInternetFee,
+            'total_internet_fee' => (int) $totalInternetFee,
+            'total_cash_fee' => (int) $totalCashFee,
+            'total_cash_fee_settled' => (int) $totalCashFeeSettled,
+            'total_cash_fee_unsettled' => (int) $totalCashFeeUnsettled,
             'total_discount' => $snapshotTotals['discount_total'],
         ];
     }
@@ -1264,6 +1276,9 @@ class EventDetail extends Component
                 'total_tickets' => 0,
                 'total_pajak' => 0,
                 'total_internet_fee' => 0,
+                'total_cash_fee' => 0,
+                'total_cash_fee_settled' => 0,
+                'total_cash_fee_unsettled' => 0,
                 'total_discount' => 0,
             ];
 

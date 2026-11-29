@@ -7,6 +7,7 @@ use App\Http\Middleware\GlobalDataMiddleware;
 use App\Http\Middleware\LogActivityMiddleware;
 use App\Livewire\Admin\EventDetail as AdminEventDetail;
 use App\Livewire\Dashboard\DemoIndex;
+use App\Livewire\Dashboard\EventDetail as DashboardEventDetail;
 use App\Models\Cart;
 use App\Models\Cash;
 use App\Models\Event;
@@ -325,6 +326,157 @@ class CashPosFeeAndPromoScanGuardTest extends TestCase
         $this->assertTrue((bool) $cart->cash_fee_settled);
         $this->assertTrue($cart->isCashScanAllowed());
         $this->assertSame('1', (string) $cart->konfirmasi); // Direct entry works when fee is 0
+    }
+
+    public function test_admin_event_detail_metrics_separates_online_fee_and_cash_fee(): void
+    {
+        $admin = $this->createUser(['role' => 'admin']);
+        $penyewa = $this->createUser(['role' => 'penyewa']);
+        $event = $this->createEvent(['user_uid' => $penyewa->uid]);
+        $ticket = $this->createHarga($event, ['harga' => 50000, 'qty' => 20]);
+
+        $onlineCart = Cart::create([
+            'uid' => (string) Str::uuid(),
+            'user_uid' => $penyewa->uid,
+            'event_uid' => $event->uid,
+            'status' => 'SUCCESS',
+            'payment_type' => 'qris',
+            'internet_fee' => 5000,
+            'cash_fee_amount' => 0,
+            'invoice' => 'INV-ONLINE-001',
+            'gross_amount' => 55000,
+        ]);
+        DB::table('harga_carts')->insert([
+            'uid' => $onlineCart->uid,
+            'harga_id' => $ticket->id,
+            'quantity' => 1,
+            'harga_ticket' => 50000,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $cashCartUnsettled = Cart::create([
+            'uid' => (string) Str::uuid(),
+            'user_uid' => $penyewa->uid,
+            'event_uid' => $event->uid,
+            'status' => 'SUCCESS',
+            'payment_type' => 'cash',
+            'internet_fee' => 0,
+            'cash_fee_amount' => 3000,
+            'cash_fee_settled' => false,
+            'cash_scan_allowed_at' => null,
+            'invoice' => 'CASH-UNSETTLED-001',
+            'gross_amount' => 53000,
+        ]);
+        Cash::create([
+            'uid' => (string) Str::uuid(),
+            'cart_uid' => $cashCartUnsettled->uid,
+            'name' => 'Cash Buyer 1',
+            'email' => 'buyer1@example.com',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('harga_carts')->insert([
+            'uid' => $cashCartUnsettled->uid,
+            'harga_id' => $ticket->id,
+            'quantity' => 1,
+            'harga_ticket' => 50000,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $cashCartSettled = Cart::create([
+            'uid' => (string) Str::uuid(),
+            'user_uid' => $penyewa->uid,
+            'event_uid' => $event->uid,
+            'status' => 'SUCCESS',
+            'payment_type' => 'cash',
+            'internet_fee' => 0,
+            'cash_fee_amount' => 2000,
+            'cash_fee_settled' => true,
+            'cash_scan_allowed_at' => now(),
+            'invoice' => 'CASH-SETTLED-002',
+            'gross_amount' => 52000,
+        ]);
+        Cash::create([
+            'uid' => (string) Str::uuid(),
+            'cart_uid' => $cashCartSettled->uid,
+            'name' => 'Cash Buyer 2',
+            'email' => 'buyer2@example.com',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('harga_carts')->insert([
+            'uid' => $cashCartSettled->uid,
+            'harga_id' => $ticket->id,
+            'quantity' => 1,
+            'harga_ticket' => 50000,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($admin);
+        $component = Livewire::test(AdminEventDetail::class, ['uid' => $event->uid])
+            ->call('setTab', 'transaksi')
+            ->assertSee('Fee Online (Int. Fee)')
+            ->assertSee('Fee Tunai (Cash POS)')
+            ->assertSee('Rp 5.000')
+            ->assertSee('Rp 3.000')
+            ->assertSee('Rp 2.000');
+
+        $metrics = $component->viewData('metrics');
+        $this->assertSame(5000, (int) $metrics['total_internet_fee']);
+        $this->assertSame(5000, (int) $metrics['total_cash_fee']);
+        $this->assertSame(3000, (int) $metrics['total_cash_fee_unsettled']);
+        $this->assertSame(2000, (int) $metrics['total_cash_fee_settled']);
+    }
+
+    public function test_penyewa_dashboard_event_detail_displays_cash_fee_harus_dibayar(): void
+    {
+        $penyewa = $this->createUser(['role' => 'penyewa']);
+        $event = $this->createEvent(['user_uid' => $penyewa->uid]);
+        $ticket = $this->createHarga($event, ['harga' => 50000, 'qty' => 20]);
+
+        $cashCartUnsettled = Cart::create([
+            'uid' => (string) Str::uuid(),
+            'user_uid' => $penyewa->uid,
+            'event_uid' => $event->uid,
+            'status' => 'SUCCESS',
+            'payment_type' => 'cash',
+            'internet_fee' => 0,
+            'cash_fee_amount' => 4500,
+            'cash_fee_settled' => false,
+            'cash_scan_allowed_at' => null,
+            'invoice' => 'CASH-UNSETTLED-003',
+            'gross_amount' => 54500,
+        ]);
+        Cash::create([
+            'uid' => (string) Str::uuid(),
+            'cart_uid' => $cashCartUnsettled->uid,
+            'name' => 'Cash Buyer 3',
+            'email' => 'buyer3@example.com',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('harga_carts')->insert([
+            'uid' => $cashCartUnsettled->uid,
+            'harga_id' => $ticket->id,
+            'quantity' => 1,
+            'harga_ticket' => 50000,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($penyewa);
+        $component = Livewire::test(DashboardEventDetail::class, ['uid' => $event->uid])
+            ->set('activeTab', 'transaksi')
+            ->assertSee('Fee Cash Harus Dibayar')
+            ->assertSee('Rp 4.500')
+            ->assertSee('Kewajiban Pembayaran Biaya Layanan Tunai (Cash Fee) ke Admin');
+
+        $metrics = $component->viewData('metrics');
+        $this->assertSame(4500, (int) $metrics['total_cash_fee_unsettled']);
+        $this->assertSame(4500, (int) $metrics['total_cash_fee']);
     }
 
     protected function createUser(array $overrides = []): User

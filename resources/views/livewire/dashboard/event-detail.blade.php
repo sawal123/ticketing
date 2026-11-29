@@ -769,12 +769,24 @@
                     @endif
                 </div>
             @elseif($activeTab === 'transaksi')
+                @if (auth()->user()->role !== 'admin' && ($metrics['total_cash_fee_unsettled'] ?? 0) > 0)
+                    <div class="mb-6 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-300 flex items-start gap-3">
+                        <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-400 shrink-0 mt-0.5"></i>
+                        <div class="text-xs space-y-1">
+                            <p class="font-bold text-amber-400 text-sm">Kewajiban Pembayaran Biaya Layanan Tunai (Cash Fee) ke Admin</p>
+                            <p class="text-slate-300">
+                                Total fee dari transaksi cash yang harus dibayar ke Admin: <strong class="text-amber-300">Rp {{ number_format($metrics['total_cash_fee_unsettled'], 0, ',', '.') }}</strong>.
+                                Tiket transaksi tunai belum dapat digunakan untuk scan tiket di pintu masuk sampai fee disetorkan dan izin scan diaktifkan oleh Admin.
+                            </p>
+                        </div>
+                    </div>
+                @endif
                 <p class="mb-4 flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
                     <i data-lucide="info" class="w-3.5 h-3.5 shrink-0"></i>
                     Ringkasan berdasarkan transaksi SUCCESS dan mengikuti filter transaksi yang aktif.
                 </p>
                 <div
-                    class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-{{ auth()->user()->role === 'admin' ? '6' : '5' }} gap-6 mb-8">
+                    class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-{{ auth()->user()->role === 'admin' ? '7' : '6' }} gap-4 sm:gap-6 mb-8">
                     <div
                         class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
                         <div
@@ -845,7 +857,27 @@
                                 termasuk dalam Total Omzet</p>
                         </div>
                     </div>
-                    @if (auth()->user()->role === 'admin')
+                    @if (auth()->user()->role !== 'admin')
+                        <div
+                            class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
+                            <div
+                                class="w-12 h-12 rounded-xl {{ ($metrics['total_cash_fee_unsettled'] ?? 0) > 0 ? 'bg-amber-50 dark:bg-amber-900/30' : 'bg-emerald-50 dark:bg-emerald-900/30' }} flex items-center justify-center">
+                                <i data-lucide="wallet" class="w-6 h-6 {{ ($metrics['total_cash_fee_unsettled'] ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400' }}"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Fee Cash Harus Dibayar</p>
+                                <p class="text-2xl font-extrabold {{ ($metrics['total_cash_fee_unsettled'] ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-800 dark:text-white' }}">
+                                    Rp {{ number_format($metrics['total_cash_fee_unsettled'] ?? 0, 0, ',', '.') }}</p>
+                                <p class="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                    @if (($metrics['total_cash_fee_unsettled'] ?? 0) > 0)
+                                        Perlu disetor ke Admin (Total: Rp {{ number_format($metrics['total_cash_fee'] ?? 0, 0, ',', '.') }})
+                                    @else
+                                        Semua fee tunai lunas (Total: Rp {{ number_format($metrics['total_cash_fee'] ?? 0, 0, ',', '.') }})
+                                    @endif
+                                </p>
+                            </div>
+                        </div>
+                    @else
                         <div
                             class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
                             <div
@@ -853,9 +885,26 @@
                                 <i data-lucide="wifi" class="w-6 h-6 text-sky-600 dark:text-sky-400"></i>
                             </div>
                             <div>
-                                <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Int. Fee</p>
+                                <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Fee Online (Int. Fee)</p>
                                 <p class="text-2xl font-extrabold text-slate-800 dark:text-white">Rp
-                                    {{ number_format($metrics['total_internet_fee'], 0, ',', '.') }}</p>
+                                    {{ number_format($metrics['total_internet_fee'] ?? 0, 0, ',', '.') }}</p>
+                                <p class="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">Fee transaksi non-tunai</p>
+                            </div>
+                        </div>
+                        <div
+                            class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
+                            <div
+                                class="w-12 h-12 rounded-xl {{ ($metrics['total_cash_fee_unsettled'] ?? 0) > 0 ? 'bg-amber-50 dark:bg-amber-900/30' : 'bg-emerald-50 dark:bg-emerald-900/30' }} flex items-center justify-center">
+                                <i data-lucide="banknote" class="w-6 h-6 {{ ($metrics['total_cash_fee_unsettled'] ?? 0) > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400' }}"></i>
+                            </div>
+                            <div>
+                                <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Fee Tunai (Cash POS)</p>
+                                <p class="text-2xl font-extrabold text-slate-800 dark:text-white">Rp
+                                    {{ number_format($metrics['total_cash_fee'] ?? 0, 0, ',', '.') }}</p>
+                                <p class="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                                    Tertahan: <span class="font-semibold text-amber-600 dark:text-amber-400">Rp {{ number_format($metrics['total_cash_fee_unsettled'] ?? 0, 0, ',', '.') }}</span>
+                                    • Lunas: <span class="font-semibold text-emerald-600 dark:text-emerald-400">Rp {{ number_format($metrics['total_cash_fee_settled'] ?? 0, 0, ',', '.') }}</span>
+                                </p>
                             </div>
                         </div>
                     @endif
@@ -998,19 +1047,40 @@
                                         </span>
                                     </td>
                                     <td class="px-5 py-4">
-                                        @if ($trx->konfirmasi == '1')
-                                            <span
-                                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest border bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-700">
-                                                <i data-lucide="check-circle" class="w-3 h-3"></i>
-                                                Hadir
-                                            </span>
-                                        @else
-                                            <span
-                                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest border bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700">
-                                                <i data-lucide="clock" class="w-3 h-3"></i>
-                                                Belum Hadir
-                                            </span>
-                                        @endif
+                                        <div class="flex flex-col gap-1 items-start">
+                                            @if ($trx->konfirmasi == '1')
+                                                <span
+                                                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest border bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-700">
+                                                    <i data-lucide="check-circle" class="w-3 h-3"></i>
+                                                    Hadir
+                                                </span>
+                                            @else
+                                                <span
+                                                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-widest border bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700">
+                                                    <i data-lucide="clock" class="w-3 h-3"></i>
+                                                    Belum Hadir
+                                                </span>
+                                            @endif
+
+                                            @if ($isCash && $trx->konfirmasi != '1')
+                                                @if ((int) ($trx->cash_fee_amount ?? 0) <= 0)
+                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-700" title="Transaksi tunai tanpa fee otomatis aktif untuk scan">
+                                                        <i data-lucide="check" class="w-2.5 h-2.5"></i>
+                                                        Scan Aktif (Bebas Fee)
+                                                    </span>
+                                                @elseif ($trx->isCashScanAllowed())
+                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-700" title="Admin telah menyetujui izin scan transaksi ini">
+                                                        <i data-lucide="check-check" class="w-2.5 h-2.5"></i>
+                                                        Scan Diizinkan Admin
+                                                    </span>
+                                                @else
+                                                    <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 border border-amber-200 dark:border-amber-700" title="Fee cash belum disetor ke Admin, scan tiket terkunci">
+                                                        <i data-lucide="lock" class="w-2.5 h-2.5"></i>
+                                                        Scan Terkunci (Fee Belum Disetor)
+                                                    </span>
+                                                @endif
+                                            @endif
+                                        </div>
                                     </td>
                                     <td class="px-5 py-4 text-sm text-slate-600 dark:text-slate-400">
                                         {{ $trx->created_at->format('d M Y, H:i') }}
@@ -1021,6 +1091,7 @@
                                         $rowVoucher = $trx->hargaCarts->first(fn ($i) => filled($i->voucher))?->voucher;
                                         $rowPajak = (int) ($trx->pajak ?? 0);
                                         $rowInternetFee = (int) ($trx->internet_fee ?? 0);
+                                        $rowCashFee = (int) ($trx->cash_fee_amount ?? 0);
                                         $dashboardDetailPayload = [
                                             'invoice' => $trx->invoice ?? '-',
                                             'status' => $trx->status ?? 'SUCCESS',
@@ -1036,11 +1107,12 @@
                                             'subtotal' => $rowSubtotal,
                                             'discount' => $rowDiscount,
                                             'voucherCode' => $rowVoucher,
-                                            'internetFee' => $rowInternetFee,
+                                            'internetFee' => $isCash ? 0 : $rowInternetFee,
+                                            'cashFee' => $isCash ? $rowCashFee : 0,
                                             'pajak' => $rowPajak,
                                             'pajakPersen' => (int) ($trx->pajak_persen ?? 0),
                                             'paymentType' => strtoupper((string) ($trx->payment_type ?? 'N/A')),
-                                            'totalBayar' => $rowSubtotal - $rowDiscount + $rowPajak + $rowInternetFee,
+                                            'totalBayar' => $rowSubtotal - $rowDiscount + $rowPajak + ($isCash ? $rowCashFee : $rowInternetFee),
                                             'invoiceUrl' => url('/invoice/'.$trx->uid),
                                         ];
                                     @endphp
