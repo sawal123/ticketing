@@ -139,3 +139,27 @@ html, body {
 .modal-overlay:not(.hidden) {
     opacity: 1;
 }
+
+/* Checkbox card styling in modals/forms */
+.checkbox-card {
+    background-color: #f8fafc;
+    border-color: #e2e8f0;
+}
+
+.dark .checkbox-card {
+    background-color: #334155 !important;
+    border-color: #475569 !important;
+}
+
+.checkbox-card:hover {
+    background-color: #f1f5f9;
+}
+
+.dark .checkbox-card:hover {
+    background-color: #3b4d66 !important;
+}
+
+.dark .checkbox-input {
+    background-color: #1e293b !important;
+    border-color: #64748b !important;
+}
