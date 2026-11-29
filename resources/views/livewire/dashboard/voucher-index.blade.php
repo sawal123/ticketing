@@ -197,7 +197,7 @@
 
             <label class="checkbox-card flex items-start gap-3.5 p-4 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700/60 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors duration-150 cursor-pointer select-none">
                 <input type="checkbox" wire:model="allow_promo_tickets"
-                    class="checkbox-input h-4 w-4 rounded border border-slate-300 dark:border-slate-500 text-indigo-600 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-offset-slate-800 bg-white dark:bg-slate-800 shrink-0 mt-0.5 cursor-pointer">
+                    class="checkbox-input mr-3.5 h-4 w-4 rounded border border-slate-300 dark:border-slate-500 text-indigo-600 focus:ring-2 focus:ring-indigo-500 dark:focus:ring-offset-slate-800 bg-white dark:bg-slate-800 shrink-0 mt-0.5 cursor-pointer">
                 <div class="flex-1 min-w-0">
                     <span class="block text-xs font-bold text-slate-800 dark:text-slate-200 leading-snug">
                         Voucher dapat digunakan untuk harga promo

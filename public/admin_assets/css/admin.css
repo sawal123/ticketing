@@ -142,8 +142,17 @@ html, body {
 
 /* Checkbox card styling in modals/forms */
 .checkbox-card {
-    background-color: #f8fafc;
+    display: flex;
+    align-items: flex-start;
+    padding: 1rem;
+    border-radius: 0.75rem;
+    border-width: 1px;
+    border-style: solid;
     border-color: #e2e8f0;
+    background-color: #f8fafc;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 150ms ease-in-out;
 }
 
 .dark .checkbox-card {
@@ -157,6 +166,14 @@ html, body {
 
 .dark .checkbox-card:hover {
     background-color: #3b4d66 !important;
+}
+
+.checkbox-card input[type="checkbox"],
+.checkbox-card .checkbox-input {
+    margin-right: 0.875rem !important;
+    margin-top: 0.125rem !important;
+    flex-shrink: 0 !important;
+    cursor: pointer;
 }
 
 .dark .checkbox-input {

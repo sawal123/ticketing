@@ -70,6 +70,7 @@ class VoucherModalCheckboxUiTest extends TestCase
 
         $component->assertSeeHtml('checkbox-card')
             ->assertSeeHtml('checkbox-input')
+            ->assertSeeHtml('mr-3.5')
             ->assertSeeHtml('p-4')
             ->assertSeeHtml('dark:border-slate-600')
             ->assertSeeHtml('dark:bg-slate-700/60')
