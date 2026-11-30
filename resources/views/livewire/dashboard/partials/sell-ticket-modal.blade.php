@@ -205,15 +205,19 @@
                 this.clientError = 'Pilih minimal 1 kategori tiket terlebih dahulu.';
                 return;
             }
+            if (!(this.buyerName || '').trim() || !(this.buyerEmail || '').trim()) {
+                this.clientError = 'Nama lengkap dan email pembeli wajib diisi.';
+                return;
+            }
             this.clientError = '';
             this.submitting = true;
             $wire.submitCashPos({
                 event_uid: this.selectedEventUid,
                 selected_tickets: this.selectedTickets.map(i => ({ id: i.id, qty: parseInt(i.qty, 10) || 1 })),
-                buyer_name: this.buyerName,
-                buyer_email: this.buyerEmail,
-                buyer_birthday: this.buyerBirthday,
-                buyer_gender: this.buyerGender,
+                buyer_name: this.buyerName.trim(),
+                buyer_email: this.buyerEmail.trim(),
+                buyer_birthday: this.buyerBirthday || null,
+                buyer_gender: this.buyerGender || null,
                 partner_id: this.partnerId || null,
                 voucher_code: this.appliedVoucher ? this.appliedVoucher.code : null,
                 is_direct_entry: this.cashFee > 0 ? false : this.isDirectEntry,
@@ -228,6 +232,7 @@
         if (name === 'cash-transaction-success-modal') { resetForm(); syncEvents(); }
     "
     x-on:pos-events-updated.window="syncEvents($event.detail?.events || $event.detail)"
+    x-on:pos-checkout-error.window="clientError = $event.detail?.message || (Array.isArray($event.detail) ? $event.detail[0]?.message : '') || ''"
 >
     <x-admin.modal name="sell-modal" title="Jual Tiket" icon="shopping-cart" maxWidth="lg" :viewportScroll="true">
         <div class="space-y-5">

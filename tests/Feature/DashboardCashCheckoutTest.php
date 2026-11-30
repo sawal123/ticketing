@@ -489,6 +489,67 @@ class DashboardCashCheckoutTest extends TestCase
             ->assertSee('id="pos-data-payload"', false);
     }
 
+    public function test_cash_checkout_allows_optional_birthday_and_gender_while_rejecting_invalid_values(): void
+    {
+        Queue::fake();
+
+        $owner = $this->user(['role' => 'penyewa']);
+        $event = $this->event(['user_uid' => $owner->uid]);
+        $harga = $this->harga($event, ['qty' => 10]);
+
+        Livewire::actingAs($owner)
+            ->test(DemoIndex::class)
+            ->call('submitCashPos', [
+                'event_uid' => $event->uid,
+                'selected_tickets' => [
+                    ['id' => $harga->id, 'qty' => 1],
+                ],
+                'buyer_name' => 'Pembeli Tanpa Opsional',
+                'buyer_email' => 'tanpa-opsional@example.test',
+                'buyer_birthday' => '',
+                'buyer_gender' => '',
+                'partner_id' => null,
+                'voucher_code' => null,
+                'is_direct_entry' => false,
+            ])
+            ->assertHasNoErrors()
+            ->assertDispatched('close-modal', fn ($event, $params) => ($params['name'] ?? null) === 'sell-modal')
+            ->assertDispatched('open-modal', fn ($event, $params) => ($params['name'] ?? null) === 'cash-transaction-success-modal');
+
+        $cart = Cart::with('cashBuyer')->first();
+        $this->assertNotNull($cart);
+        $this->assertSame(Cart::STATUS_SUCCESS, $cart->status);
+        $this->assertNull($cart->buyerGender());
+        $this->assertDatabaseHas('cashes', [
+            'uid' => $cart->uid,
+            'name' => 'Pembeli Tanpa Opsional',
+            'email' => 'tanpa-opsional@example.test',
+            'lahir' => '',
+            'gender' => '',
+        ]);
+
+        // Server-side validation still rejects malformed birthday or invalid gender values
+        Livewire::actingAs($owner)
+            ->test(DemoIndex::class)
+            ->call('submitCashPos', [
+                'event_uid' => $event->uid,
+                'selected_tickets' => [
+                    ['id' => $harga->id, 'qty' => 1],
+                ],
+                'buyer_name' => 'Pembeli Invalid',
+                'buyer_email' => 'invalid@example.test',
+                'buyer_birthday' => 'bukan-tanggal',
+                'buyer_gender' => 'lainnya',
+                'partner_id' => null,
+                'voucher_code' => null,
+                'is_direct_entry' => false,
+            ])
+            ->assertHasErrors(['buyerBirthday', 'buyerGender'])
+            ->assertDispatched('pos-checkout-error');
+
+        $this->assertDatabaseCount('cashes', 1);
+    }
+
     public function test_cash_checkout_keeps_committed_transaction_when_email_dispatch_fails(): void
     {
         $this->app->instance(BusDispatcher::class, new class implements BusDispatcher

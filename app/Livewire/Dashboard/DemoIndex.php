@@ -139,10 +139,10 @@ class DemoIndex extends Component
             ])
             ->values()
             ->all();
-        $this->buyerName = $payload['buyer_name'] ?? '';
-        $this->buyerEmail = $payload['buyer_email'] ?? '';
-        $this->buyerBirthday = $payload['buyer_birthday'] ?? '';
-        $this->buyerGender = $payload['buyer_gender'] ?? '';
+        $this->buyerName = trim((string) ($payload['buyer_name'] ?? ''));
+        $this->buyerEmail = trim((string) ($payload['buyer_email'] ?? ''));
+        $this->buyerBirthday = filled($payload['buyer_birthday'] ?? null) ? trim((string) $payload['buyer_birthday']) : null;
+        $this->buyerGender = filled($payload['buyer_gender'] ?? null) ? trim((string) $payload['buyer_gender']) : null;
         $this->partnerId = $payload['partner_id'] ?? null;
         $this->voucherCode = isset($payload['voucher_code']) ? strtoupper(trim((string) $payload['voucher_code'])) : '';
         $this->isDirectEntry = (bool) ($payload['is_direct_entry'] ?? false);
@@ -278,19 +278,22 @@ class DemoIndex extends Component
 
     public function checkout()
     {
-        $this->validate([
-            'selectedEventId' => 'required',
-            'selectedTickets' => 'required|array|min:1',
-            'selectedTickets.*.id' => 'required|integer|distinct',
-            'selectedTickets.*.qty' => 'required|integer|min:1',
-            'buyerName' => 'required|string|max:255',
-            'buyerEmail' => 'required|email',
-            'buyerBirthday' => 'required|date',
-            'buyerGender' => 'required|in:pria,wanita',
-            'partnerId' => 'nullable|string|max:100',
-        ]);
+        $this->buyerBirthday = filled($this->buyerBirthday) ? $this->buyerBirthday : null;
+        $this->buyerGender = filled($this->buyerGender) ? $this->buyerGender : null;
 
         try {
+            $this->validate([
+                'selectedEventId' => 'required',
+                'selectedTickets' => 'required|array|min:1',
+                'selectedTickets.*.id' => 'required|integer|distinct',
+                'selectedTickets.*.qty' => 'required|integer|min:1',
+                'buyerName' => 'required|string|max:255',
+                'buyerEmail' => 'required|email',
+                'buyerBirthday' => 'nullable|date',
+                'buyerGender' => 'nullable|in:pria,wanita',
+                'partnerId' => 'nullable|string|max:100',
+            ]);
+
             $emailPayload = null;
             $result = null;
 
@@ -509,8 +512,8 @@ class DemoIndex extends Component
                     'email' => $this->buyerEmail,
                     'nomor' => '080000000000',
                     'alamat' => '-',
-                    'lahir' => $this->buyerBirthday,
-                    'gender' => $this->buyerGender,
+                    'lahir' => filled($this->buyerBirthday) ? (string) $this->buyerBirthday : '',
+                    'gender' => filled($this->buyerGender) ? (string) $this->buyerGender : '',
                 ]);
 
                 app(GateTokenService::class)->issueIfEnabled($cart);
@@ -574,10 +577,13 @@ class DemoIndex extends Component
             $this->dispatch('open-modal', name: 'cash-transaction-success-modal');
         } catch (ValidationException $e) {
             $this->loadAvailableTickets();
+            $this->dispatch('pos-checkout-error', message: $e->validator->errors()->first());
             throw $e;
         } catch (Throwable $e) {
             $this->loadAvailableTickets();
-            session()->flash('error', 'Gagal: '.$e->getMessage());
+            $errorMessage = 'Gagal: '.$e->getMessage();
+            session()->flash('error', $errorMessage);
+            $this->dispatch('pos-checkout-error', message: $errorMessage);
         }
     }
 

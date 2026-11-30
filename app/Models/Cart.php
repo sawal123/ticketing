@@ -253,8 +253,8 @@ class Cart extends Model
 
     public function buyerGender(): ?string
     {
-        if (strtolower((string) $this->payment_type) === 'cash' && filled($this->cashBuyer?->gender)) {
-            return (string) $this->cashBuyer->gender;
+        if (strtolower((string) $this->payment_type) === 'cash') {
+            return filled($this->cashBuyer?->gender) ? (string) $this->cashBuyer->gender : null;
         }
 
         if (filled($this->ticket_holder_gender)) {
