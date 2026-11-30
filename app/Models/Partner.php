@@ -24,6 +24,10 @@ class Partner extends Model
         'alamat',
         'city',
         'status',
+        'access_token',
+        'bank_name',
+        'bank_account_number',
+        'bank_account_name',
         'discount_type',
         'discount_value',
         'discount_max',
@@ -31,6 +35,32 @@ class Partner extends Model
         'commission_type',
         'commission_value',
     ];
+
+    protected static function booted(): void
+    {
+        static::creating(function (Partner $partner) {
+            if (empty($partner->access_token)) {
+                $partner->access_token = bin2hex(random_bytes(20));
+            }
+        });
+    }
+
+    public function ensureAccessToken(): string
+    {
+        if (blank($this->access_token)) {
+            $this->access_token = bin2hex(random_bytes(20));
+            $this->saveQuietly();
+        }
+
+        return $this->access_token;
+    }
+
+    public function portalUrl(): ?string
+    {
+        $token = $this->access_token ?: $this->ensureAccessToken();
+
+        return url('/partner/portal/'.$token);
+    }
 
     protected $casts = [
         'discount_value' => 'integer',
