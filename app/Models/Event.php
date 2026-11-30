@@ -48,13 +48,26 @@ class Event extends Model
         'registration_mode',
         'team_min_members',
         'team_max_members',
+        'cash_fee_fixed',
+        'cash_fee_percent',
     ];
 
     protected $casts = [
         'payment_otp_enabled' => 'boolean',
         'team_min_members' => 'integer',
         'team_max_members' => 'integer',
+        'cash_fee_fixed' => 'integer',
+        'cash_fee_percent' => 'decimal:2',
     ];
+
+    public function calculateCashFee(int $subtotal): int
+    {
+        $fixed = (int) ($this->cash_fee_fixed ?? 0);
+        $percent = (float) ($this->cash_fee_percent ?? 0);
+        $percentAmount = $percent > 0 ? (int) round(($percent / 100) * $subtotal) : 0;
+
+        return max(0, $fixed + $percentAmount);
+    }
 
     public static function registrationModes(): array
     {

@@ -10,6 +10,10 @@
         buyerBirthday: '',
         buyerGender: '',
         partnerId: '',
+        voucherInput: '',
+        appliedVoucher: null,
+        voucherError: '',
+        voucherChecking: false,
         isDirectEntry: false,
         submitting: false,
         clientError: '',
@@ -35,6 +39,9 @@
             this.selectedEvent = ev;
             this.selectedTickets = [];
             this.clientError = '';
+            this.appliedVoucher = null;
+            this.voucherInput = '';
+            this.voucherError = '';
         },
         addTicket(ticketId, selectEl) {
             const id = parseInt(ticketId, 10);
@@ -85,17 +92,82 @@
         removeTicket(index) {
             this.selectedTickets.splice(index, 1);
         },
+        async applyVoucher() {
+            const code = (this.voucherInput || '').trim();
+            if (!code) {
+                this.voucherError = 'Masukkan kode promo terlebih dahulu.';
+                return;
+            }
+            if (!this.selectedEventUid) {
+                this.voucherError = 'Pilih event terlebih dahulu.';
+                return;
+            }
+            if (this.subtotal <= 0) {
+                this.voucherError = 'Pilih tiket terlebih dahulu.';
+                return;
+            }
+            this.voucherError = '';
+            this.voucherChecking = true;
+            try {
+                const ticketIds = this.selectedTickets.map(i => i.id);
+                const res = await $wire.checkVoucherPos(code, this.selectedEventUid, this.subtotal, ticketIds);
+                if (res && res.valid) {
+                    this.appliedVoucher = res;
+                    this.voucherError = '';
+                } else {
+                    this.appliedVoucher = null;
+                    this.voucherError = (res && res.message) ? res.message : 'Kode promo tidak valid.';
+                }
+            } catch (err) {
+                this.voucherError = 'Gagal memvalidasi kode promo.';
+            } finally {
+                this.voucherChecking = false;
+            }
+        },
+        removeVoucher() {
+            this.appliedVoucher = null;
+            this.voucherInput = '';
+            this.voucherError = '';
+        },
         get subtotal() {
             return this.selectedTickets.reduce((sum, item) => sum + ((Number(item.price) || 0) * (parseInt(item.qty, 10) || 0)), 0);
+        },
+        get voucherDiscount() {
+            if (!this.appliedVoucher) return 0;
+            if (this.subtotal < (this.appliedVoucher.min_beli || 0)) return 0;
+            if (this.appliedVoucher.unit === 'persen') {
+                let disc = Math.round(((Number(this.appliedVoucher.nominal) || 0) / 100) * this.subtotal);
+                if (this.appliedVoucher.max_disc > 0) {
+                    disc = Math.min(disc, this.appliedVoucher.max_disc);
+                }
+                return disc;
+            }
+            return Math.min(Number(this.appliedVoucher.nominal) || 0, this.subtotal);
+        },
+        get netSubtotal() {
+            return Math.max(0, this.subtotal - this.voucherDiscount);
         },
         get taxPercent() {
             return this.selectedEvent ? (Number(this.selectedEvent.fee) || 0) : 0;
         },
         get tax() {
-            return Math.round((this.taxPercent / 100) * this.subtotal);
+            return Math.round((this.taxPercent / 100) * this.netSubtotal);
+        },
+        get cashFeeFixed() {
+            return this.selectedEvent ? (Number(this.selectedEvent.cash_fee_fixed) || 0) : 0;
+        },
+        get cashFeePercent() {
+            return this.selectedEvent ? (Number(this.selectedEvent.cash_fee_percent) || 0) : 0;
+        },
+        get cashFee() {
+            if (!this.selectedEvent) return 0;
+            const fixed = this.cashFeeFixed;
+            const pct = this.cashFeePercent;
+            const pctAmt = pct > 0 ? Math.round((pct / 100) * this.netSubtotal) : 0;
+            return Math.max(0, fixed + pctAmt);
         },
         get total() {
-            return this.subtotal + this.tax;
+            return this.netSubtotal + this.tax + this.cashFee;
         },
         resetForm() {
             this.selectedEventUid = '';
@@ -106,6 +178,10 @@
             this.buyerBirthday = '';
             this.buyerGender = '';
             this.partnerId = '';
+            this.voucherInput = '';
+            this.appliedVoucher = null;
+            this.voucherError = '';
+            this.voucherChecking = false;
             this.isDirectEntry = false;
             this.clientError = '';
         },
@@ -125,7 +201,8 @@
                 buyer_birthday: this.buyerBirthday,
                 buyer_gender: this.buyerGender,
                 partner_id: this.partnerId || null,
-                is_direct_entry: this.isDirectEntry,
+                voucher_code: this.appliedVoucher ? this.appliedVoucher.code : null,
+                is_direct_entry: this.cashFee > 0 ? false : this.isDirectEntry,
             }).finally(() => {
                 this.submitting = false;
             });
@@ -259,6 +336,41 @@
 
                     <div class="h-px bg-slate-100 dark:bg-slate-700 mx-2"></div>
 
+                    <!-- Promo Code / Voucher Section -->
+                    <div class="space-y-2">
+                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Kode Promo / Voucher (Opsional)</label>
+                        <div class="flex items-center gap-2">
+                            <div class="relative flex-1">
+                                <input type="text" x-model="voucherInput" x-bind:disabled="appliedVoucher !== null || voucherChecking"
+                                    placeholder="Contoh: PROMOHEMAT"
+                                    class="w-full p-3 pl-10 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm uppercase font-mono font-bold focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-60">
+                                <i data-lucide="ticket" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none"></i>
+                            </div>
+                            <template x-if="!appliedVoucher">
+                                <x-admin.button type="button" x-on:click="applyVoucher()" x-bind:disabled="voucherChecking || !voucherInput.trim()" variant="secondary" size="md">
+                                    <span x-show="!voucherChecking">Terapkan</span>
+                                    <span x-show="voucherChecking" style="display: none;">Cek...</span>
+                                </x-admin.button>
+                            </template>
+                            <template x-if="appliedVoucher">
+                                <x-admin.button type="button" x-on:click="removeVoucher()" variant="danger" size="md">
+                                    Hapus
+                                </x-admin.button>
+                            </template>
+                        </div>
+                        <template x-if="appliedVoucher">
+                            <p class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold px-1 flex items-center gap-1">
+                                <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+                                <span>Promo <strong><span x-text="appliedVoucher.code"></span></strong> aktif! Potongan Rp <span x-text="formatNumber(voucherDiscount)"></span></span>
+                            </p>
+                        </template>
+                        <template x-if="voucherError">
+                            <p class="text-xs text-rose-500 font-medium px-1" x-text="voucherError"></p>
+                        </template>
+                    </div>
+
+                    <div class="h-px bg-slate-100 dark:bg-slate-700 mx-2"></div>
+
                     <!-- Buyer Info Form -->
                     <div class="space-y-4">
                         <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Informasi Pembeli</p>
@@ -303,28 +415,47 @@
                                 <i data-lucide="badge-check" class="w-4 h-4"></i>
                                 <span>Transaksi cash langsung dianggap lunas</span>
                             </div>
-                            <label class="flex items-center gap-2 cursor-pointer">
-                                <input type="checkbox" x-model="isDirectEntry" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                            <label class="flex items-center gap-2" :class="cashFee > 0 ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'">
+                                <input type="checkbox" x-model="isDirectEntry" :disabled="cashFee > 0" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-50">
                                 <span class="text-[11px] font-bold text-slate-600 dark:text-slate-400">Langsung Masuk</span>
                             </label>
+                            <template x-if="cashFee > 0">
+                                <p class="text-[10px] text-amber-600 dark:text-amber-400 font-semibold leading-tight">
+                                    * Opsi langsung masuk dinonaktifkan karena transaksi memiliki biaya layanan tunai yang belum disetujui Admin.
+                                </p>
+                            </template>
                         </div>
                     </div>
                 </div>
 
                 <!-- STICKY FOOTER -->
                 <div class="pt-5 border-t border-slate-100 dark:border-slate-700 space-y-4">
-                    <div class="grid grid-cols-3 gap-4">
-                        <div class="text-center">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div class="text-center p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
                             <p class="text-[10px] font-bold text-slate-400 uppercase mb-1">Subtotal</p>
-                            <p class="text-sm font-black text-slate-800 dark:text-white" x-text="'Rp ' + formatNumber(subtotal)"></p>
+                            <p class="text-xs font-black text-slate-800 dark:text-white" x-text="'Rp ' + formatNumber(subtotal)"></p>
                         </div>
-                        <div class="text-center">
+                        <template x-if="voucherDiscount > 0">
+                            <div class="text-center p-2 rounded-xl bg-rose-50/70 dark:bg-rose-900/20">
+                                <p class="text-[10px] font-bold text-rose-500 uppercase mb-1">Diskon Promo</p>
+                                <p class="text-xs font-black text-rose-600 dark:text-rose-400" x-text="'- Rp ' + formatNumber(voucherDiscount)"></p>
+                            </div>
+                        </template>
+                        <div class="text-center p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
                             <p class="text-[10px] font-bold text-slate-400 uppercase mb-1" x-text="'Pajak (' + taxPercent + '%)'"></p>
-                            <p class="text-sm font-black text-slate-800 dark:text-white" x-text="'Rp ' + formatNumber(tax)"></p>
+                            <p class="text-xs font-black text-slate-800 dark:text-white" x-text="'Rp ' + formatNumber(tax)"></p>
                         </div>
-                        <div class="text-center">
-                            <p class="text-[10px] font-bold text-emerald-500 uppercase mb-1">Layanan</p>
-                            <p class="text-sm font-black text-emerald-600 uppercase italic">Free</p>
+                        <div class="text-center p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
+                            <p class="text-[10px] font-bold text-slate-400 uppercase mb-1">Layanan</p>
+                            <template x-if="cashFee > 0">
+                                <div>
+                                    <p class="text-xs font-black text-slate-800 dark:text-white" x-text="'Rp ' + formatNumber(cashFee)"></p>
+                                    <p class="text-[9px] text-slate-400" x-text="'(Rp ' + formatNumber(cashFeeFixed) + ' + ' + cashFeePercent + '%)'"></p>
+                                </div>
+                            </template>
+                            <template x-if="cashFee === 0">
+                                <p class="text-xs font-black text-emerald-600 uppercase italic">Free</p>
+                            </template>
                         </div>
                     </div>
 

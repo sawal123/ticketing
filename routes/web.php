@@ -50,6 +50,7 @@ use App\Livewire\Admin\PenarikanIndex;
 use App\Livewire\Admin\PenyewaDetail;
 use App\Livewire\Admin\SettingIndex;
 use App\Livewire\Admin\SliderIndex;
+use App\Livewire\Admin\SystemUpdateIndex;
 use App\Livewire\Admin\TermIndex;
 use App\Livewire\Admin\TransaksiIndex;
 use App\Livewire\Admin\UserIndex;
@@ -304,6 +305,7 @@ Route::prefix('admin')
         Route::get('/marketing-guide', MarketingGuideIndex::class)->name('admin.marketing-guide');
         Route::get('/marketing-guide/content', MarketingGuideContentEditor::class)->name('admin.marketing-guide.content');
         Route::get('/marketing-guide/content/preview', [MarketingGuideController::class, 'preview'])->name('admin.marketing-guide.content.preview');
+        Route::get('/system-update', SystemUpdateIndex::class)->name('admin.system-update');
 
         // =========================================================
         // LEGACY ADMIN (MOVED TO /old)

@@ -937,6 +937,8 @@ class DashboardCashCheckoutTest extends TestCase
             $table->string('tanggal');
             $table->string('status');
             $table->integer('fee')->default(0);
+            $table->unsignedBigInteger('cash_fee_fixed')->default(0);
+            $table->decimal('cash_fee_percent', 5, 2)->default(0);
             $table->string('cover')->nullable();
             $table->string('slug')->nullable();
             $table->string('konfirmasi')->nullable();
@@ -995,6 +997,10 @@ class DashboardCashCheckoutTest extends TestCase
             $table->text('link')->nullable();
             $table->string('payment_type')->nullable();
             $table->integer('internet_fee')->default(0);
+            $table->unsignedBigInteger('cash_fee_amount')->default(0);
+            $table->boolean('cash_fee_settled')->default(false);
+            $table->timestamp('cash_scan_allowed_at')->nullable();
+            $table->string('cash_scan_allowed_by')->nullable();
             $table->integer('pajak')->default(0);
             $table->integer('pajak_persen')->default(0);
             $table->timestamp('expires_at')->nullable();

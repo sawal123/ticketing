@@ -4,12 +4,15 @@ namespace App\Livewire\Dashboard;
 
 use App\Jobs\sendEmailTrnsaksi;
 use App\Models\Cart;
+use App\Models\CartVoucher;
 use App\Models\Cash;
 use App\Models\Event;
 use App\Models\Harga;
 use App\Models\HargaCart;
 use App\Models\Partner;
 use App\Models\Transaction;
+use App\Models\Voucher;
+use App\Models\VoucherUsage;
 use App\Services\Reports\FinancialSnapshotService;
 use App\Services\Tickets\GateTokenService;
 use App\Services\Tutorials\GettingStartedChecklistService;
@@ -50,6 +53,8 @@ class DemoIndex extends Component
 
     public $partnerId;
 
+    public $voucherCode = '';
+
     public array $cashTransactionResult = [];
 
     public function toggleSellModal()
@@ -60,8 +65,67 @@ class DemoIndex extends Component
 
     public function resetCashForm()
     {
-        $this->reset(['selectedEventId', 'selectedEvent', 'availableTickets', 'selectedTickets', 'buyerName', 'buyerEmail', 'buyerBirthday', 'buyerGender', 'partnerId']);
+        $this->reset(['selectedEventId', 'selectedEvent', 'availableTickets', 'selectedTickets', 'buyerName', 'buyerEmail', 'buyerBirthday', 'buyerGender', 'partnerId', 'voucherCode']);
         $this->isDirectEntry = false;
+    }
+
+    public function checkVoucherPos(string $code, string $eventUid, int $subtotal, array $selectedTicketIds = []): array
+    {
+        $code = strtoupper(trim($code));
+        if ($code === '' || ! $eventUid) {
+            return ['valid' => false, 'message' => 'Kode promo tidak valid.'];
+        }
+
+        $voucher = Voucher::where('code', $code)
+            ->where('event_uid', $eventUid)
+            ->where('status', 'active')
+            ->first();
+
+        if (! $voucher) {
+            return ['valid' => false, 'message' => "Kode promo '{$code}' tidak ditemukan atau tidak aktif."];
+        }
+
+        if ($voucher->limit > 0 && (int) $voucher->digunakan >= (int) $voucher->limit) {
+            return ['valid' => false, 'message' => "Kuota voucher '{$code}' sudah habis."];
+        }
+
+        if ($subtotal < (int) $voucher->min_beli) {
+            return [
+                'valid' => false,
+                'message' => 'Minimal pembelian untuk promo ini adalah Rp '.number_format($voucher->min_beli, 0, ',', '.'),
+            ];
+        }
+
+        if (! (bool) ($voucher->allow_promo_tickets ?? false) && ! empty($selectedTicketIds)) {
+            $hasPromoTicket = Harga::whereIn('id', $selectedTicketIds)
+                ->where('uid', $eventUid)
+                ->get()
+                ->contains(fn ($h) => $h->hasActivePromo());
+
+            if ($hasPromoTicket) {
+                return ['valid' => false, 'message' => 'Promo tidak berlaku untuk tiket dengan harga promo.'];
+            }
+        }
+
+        $discount = 0;
+        if ($voucher->unit === 'persen') {
+            $discount = (int) round(((int) $voucher->nominal / 100) * $subtotal);
+            if ((int) ($voucher->max_disc ?? 0) > 0) {
+                $discount = min($discount, (int) $voucher->max_disc);
+            }
+        } else {
+            $discount = min((int) $voucher->nominal, $subtotal);
+        }
+
+        return [
+            'valid' => true,
+            'code' => $voucher->code,
+            'unit' => $voucher->unit,
+            'nominal' => (int) $voucher->nominal,
+            'max_disc' => (int) ($voucher->max_disc ?? 0),
+            'min_beli' => (int) ($voucher->min_beli ?? 0),
+            'discount' => $discount,
+        ];
     }
 
     public function submitCashPos(array $payload)
@@ -80,6 +144,7 @@ class DemoIndex extends Component
         $this->buyerBirthday = $payload['buyer_birthday'] ?? '';
         $this->buyerGender = $payload['buyer_gender'] ?? '';
         $this->partnerId = $payload['partner_id'] ?? null;
+        $this->voucherCode = isset($payload['voucher_code']) ? strtoupper(trim((string) $payload['voucher_code'])) : '';
         $this->isDirectEntry = (bool) ($payload['is_direct_entry'] ?? false);
 
         return $this->checkout();
@@ -296,11 +361,69 @@ class DemoIndex extends Component
 
                 $subtotal = collect($validatedTickets)->sum(fn ($item) => $item['model']->effectivePrice() * $item['qty']);
                 $quantity = collect($validatedTickets)->sum('qty');
+
+                $discount = 0;
+                $appliedVoucher = null;
+                if (filled($this->voucherCode)) {
+                    $voucher = Voucher::where('code', $this->voucherCode)
+                        ->where('event_uid', $event->uid)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if (! $voucher || $voucher->status !== 'active') {
+                        throw ValidationException::withMessages([
+                            'voucherCode' => "Kode promo '{$this->voucherCode}' tidak valid atau tidak aktif.",
+                        ]);
+                    }
+
+                    if ($partner && $partner->hasActiveDiscount()) {
+                        throw ValidationException::withMessages([
+                            'voucherCode' => 'Promo voucher tidak dapat digabung dengan potongan partner.',
+                        ]);
+                    }
+
+                    if ($voucher->limit > 0 && (int) $voucher->digunakan >= (int) $voucher->limit) {
+                        throw ValidationException::withMessages([
+                            'voucherCode' => "Kuota voucher '{$this->voucherCode}' sudah habis.",
+                        ]);
+                    }
+
+                    if ($subtotal < (int) $voucher->min_beli) {
+                        throw ValidationException::withMessages([
+                            'voucherCode' => 'Minimal pembelian untuk promo belum terpenuhi.',
+                        ]);
+                    }
+
+                    if (! (bool) ($voucher->allow_promo_tickets ?? false)) {
+                        $hasPromoTicket = collect($validatedTickets)->contains(fn ($i) => $i['model']->hasActivePromo());
+                        if ($hasPromoTicket) {
+                            throw ValidationException::withMessages([
+                                'voucherCode' => 'Promo voucher tidak berlaku untuk tiket dengan harga promo.',
+                            ]);
+                        }
+                    }
+
+                    if ($voucher->unit === 'persen') {
+                        $discount = (int) round(((int) $voucher->nominal / 100) * $subtotal);
+                        if ((int) ($voucher->max_disc ?? 0) > 0) {
+                            $discount = min($discount, (int) $voucher->max_disc);
+                        }
+                    } else {
+                        $discount = min((int) $voucher->nominal, $subtotal);
+                    }
+
+                    $appliedVoucher = $voucher;
+                }
+
+                $netSubtotal = max(0, $subtotal - $discount);
                 $taxPercent = (int) ($event->fee ?? 0);
-                $tax = (int) round(($taxPercent / 100) * $subtotal);
-                $total = $subtotal + $tax;
+                $tax = (int) round(($taxPercent / 100) * $netSubtotal);
+                $cashFee = $event->calculateCashFee($netSubtotal);
+                $total = $netSubtotal + $tax + $cashFee;
                 $invoice = $this->generateCashInvoice();
                 $cartUid = (string) Str::uuid();
+
+                $directEntryAllowed = $this->isDirectEntry && ($cashFee <= 0);
 
                 $cart = Cart::create([
                     'uid' => $cartUid,
@@ -308,9 +431,14 @@ class DemoIndex extends Component
                     'event_uid' => $event->uid,
                     'invoice' => $invoice,
                     'status' => Cart::STATUS_SUCCESS,
-                    'konfirmasi' => $this->isDirectEntry ? '1' : null,
+                    'konfirmasi' => $directEntryAllowed ? '1' : null,
                     'payment_type' => 'cash',
                     'gross_amount' => $total,
+                    'internet_fee' => $cashFee,
+                    'cash_fee_amount' => $cashFee,
+                    'cash_fee_settled' => ($cashFee <= 0),
+                    'cash_scan_allowed_at' => ($cashFee <= 0 ? now() : null),
+                    'cash_scan_allowed_by' => ($cashFee <= 0 ? $user->uid : null),
                     'pajak' => $tax,
                     'pajak_persen' => $taxPercent,
                     'paid_at' => now(),
@@ -329,12 +457,35 @@ class DemoIndex extends Component
                         'quantity' => $item['qty'],
                         'harga_ticket' => $ticket->effectivePrice(),
                         'kategori_harga' => $ticket->kategori,
-                        'voucher' => null,
-                        'disc' => 0,
+                        'voucher' => ($index === 0 && $appliedVoucher) ? $appliedVoucher->code : null,
+                        'disc' => ($index === 0 && $appliedVoucher) ? $discount : 0,
                     ]);
 
                     $ticket->sold_qty = (int) $ticket->sold_qty + $item['qty'];
                     $ticket->save();
+                }
+
+                if ($appliedVoucher) {
+                    CartVoucher::create([
+                        'uid' => $cart->uid,
+                        'event_uid' => $event->uid,
+                        'uid_vouchers' => $appliedVoucher->uid,
+                        'user_uid' => $user->uid,
+                        'code' => $appliedVoucher->code,
+                    ]);
+
+                    VoucherUsage::create([
+                        'voucher_id' => $appliedVoucher->id,
+                        'voucher_uid' => $appliedVoucher->uid,
+                        'cart_uid' => $cart->uid,
+                        'invoice' => $cart->invoice,
+                        'code' => $appliedVoucher->code,
+                        'discount_amount' => $discount,
+                        'used_at' => now(),
+                    ]);
+
+                    $appliedVoucher->digunakan = (int) $appliedVoucher->digunakan + 1;
+                    $appliedVoucher->save();
                 }
 
                 Transaction::create([
@@ -379,10 +530,15 @@ class DemoIndex extends Component
                     'buyer_email' => $this->buyerEmail,
                     'quantity' => $quantity,
                     'subtotal' => $subtotal,
+                    'discount' => $discount,
+                    'voucher_code' => $appliedVoucher?->code,
+                    'tax_percent' => $taxPercent,
                     'tax' => $tax,
+                    'cash_fee' => $cashFee,
+                    'cash_fee_settled' => ($cashFee <= 0),
                     'total' => $total,
                     'payment_status' => 'Lunas',
-                    'attendance_status' => $this->isDirectEntry ? 'Hadir' : 'Belum Hadir',
+                    'attendance_status' => $directEntryAllowed ? 'Hadir' : 'Belum Hadir',
                     'email_status' => 'pending',
                 ];
             }, 3);
@@ -605,6 +761,8 @@ class DemoIndex extends Component
                 'name' => $event->event,
                 'cover' => asset('storage/cover/'.$event->cover),
                 'fee' => (int) ($event->fee ?? 0),
+                'cash_fee_fixed' => (int) ($event->cash_fee_fixed ?? 0),
+                'cash_fee_percent' => (float) ($event->cash_fee_percent ?? 0),
                 'tickets' => $event->hargas->map(fn (Harga $ticket) => [
                     'id' => $ticket->id,
                     'kategori' => $ticket->kategori,

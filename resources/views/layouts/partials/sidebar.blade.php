@@ -8,7 +8,14 @@
         </div>
         <div class="flex-1 min-w-0">
             <h1 class="text-slate-900 dark:text-white font-bold text-lg leading-tight truncate">GOTIK Dashboard</h1>
-            <p class="text-slate-500 dark:text-slate-400 text-xs">Hybrid Engine v1.0</p>
+            @if (auth()->check() && auth()->user()->role === 'admin')
+                <a href="{{ route('admin.system-update') }}" wire:navigate class="group inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors" title="Lihat Catatan Pembaruan Hybrid Engine v2.0">
+                    <span class="text-xs">Hybrid Engine v2.0</span>
+                    <span class="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] font-extrabold bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300">v2.0</span>
+                </a>
+            @else
+                <p class="text-slate-500 dark:text-slate-400 text-xs">Hybrid Engine v2.0</p>
+            @endif
         </div>
         <button onclick="closeSidebar()"
             class="lg:hidden p-1.5 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors flex-shrink-0"
@@ -104,6 +111,16 @@
             Sistem</p>
 
         <!-- h. Pengaturan Akun -->
+        @if (auth()->check() && auth()->user()->role === 'admin')
+            <a href="{{ route('admin.system-update') }}" wire:navigate
+                class="sidebar-link flex items-center justify-between px-3 py-2.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-all duration-200 {{ request()->routeIs('admin.system-update') ? 'active' : '' }}">
+                <div class="flex items-center gap-3 min-w-0">
+                    <i data-lucide="sparkles" class="w-5 h-5 flex-shrink-0 text-amber-500"></i>
+                    <span class="text-sm font-medium truncate">Update v2.0</span>
+                </div>
+                <span class="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300">NEW</span>
+            </a>
+        @endif
         @if (in_array(auth()->user()->role, ['penyewa', 'staff'], true))
             <a href="{{ route('dashboard.help') }}" wire:navigate
                 class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-all duration-200 {{ request()->routeIs('dashboard.help') ? 'active' : '' }}">

@@ -438,6 +438,8 @@ class TicketPromoPriceTest extends TestCase
             $table->string('status')->default('active');
             $table->string('konfirmasi')->default('1');
             $table->integer('fee')->default(0);
+            $table->unsignedBigInteger('cash_fee_fixed')->default(0);
+            $table->decimal('cash_fee_percent', 5, 2)->default(0);
             $table->integer('pajak')->default(0);
             $table->text('deskripsi')->nullable();
             $table->string('registration_mode')->default('ticketing');
@@ -483,6 +485,10 @@ class TicketPromoPriceTest extends TestCase
             $table->text('link')->nullable();
             $table->string('payment_type')->nullable();
             $table->integer('internet_fee')->default(0);
+            $table->unsignedBigInteger('cash_fee_amount')->default(0);
+            $table->boolean('cash_fee_settled')->default(false);
+            $table->timestamp('cash_scan_allowed_at')->nullable();
+            $table->string('cash_scan_allowed_by')->nullable();
             $table->integer('pajak')->default(0);
             $table->integer('pajak_persen')->default(0);
             $table->timestamp('expires_at')->nullable();

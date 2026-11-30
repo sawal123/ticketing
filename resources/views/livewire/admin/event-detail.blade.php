@@ -281,6 +281,34 @@
                 </div>
             </x-admin.card>
 
+            <x-admin.card title="Biaya Layanan Transaksi Tunai (Cash POS)">
+                <div class="space-y-4">
+                    <p class="text-sm text-slate-600 dark:text-slate-300">
+                        Atur biaya tambahan untuk penjualan tiket langsung/tunai (POS) oleh kasir atau penyewa. Biaya ini dihitung otomatis dengan formula: <strong>Biaya Tetap (Rp) + (Biaya Persentase % × Subtotal)</strong>.
+                    </p>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Biaya Tetap Tunai (Rp)</label>
+                            <input type="number" min="0" wire:model="cashFeeFixed" placeholder="0" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                            @error('cashFeeFixed') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Biaya Persentase Tunai (%)</label>
+                            <input type="number" step="0.01" min="0" max="100" wire:model="cashFeePercent" placeholder="0" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                            @error('cashFeePercent') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                        </div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                        <span class="text-xs text-slate-400">
+                            * Tiket tunai dengan biaya fee membutuhkan persetujuan Admin sebelum QR code dapat dipindai di pintu masuk.
+                        </span>
+                        <x-admin.button type="button" wire:click="saveCashFeeConfig" wire:loading.attr="disabled" variant="primary">
+                            Simpan Biaya Cash
+                        </x-admin.button>
+                    </div>
+                </div>
+            </x-admin.card>
+
             <x-admin.card title="Konfigurasi Payment Gateway Event">
                 <div class="space-y-4">
                     @forelse($paymentGateways as $gateway)
@@ -934,60 +962,74 @@
 
         @elseif($activeTab === 'transaksi')
             <!-- Metrics Cards -->
-            <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6 mb-8">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
                 <div
-                    class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center">
-                        <i data-lucide="ticket" class="w-6 h-6 text-indigo-600 dark:text-indigo-400"></i>
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="ticket" class="w-5 h-5 text-indigo-600 dark:text-indigo-400"></i>
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Tiket Terjual</p>
-                        <p class="text-2xl font-extrabold text-slate-800 dark:text-white">
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Tiket Terjual</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">
                             {{ number_format($metrics['total_tickets']) }}</p>
                     </div>
                 </div>
                 <div
-                    class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
-                        <i data-lucide="banknote" class="w-6 h-6 text-emerald-600 dark:text-emerald-400"></i>
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="banknote" class="w-5 h-5 text-emerald-600 dark:text-emerald-400"></i>
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Tiket Rp</p>
-                        <p class="text-2xl font-extrabold text-slate-800 dark:text-white">Rp
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Total Tiket Rp</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">Rp
                             {{ number_format($metrics['total_revenue'], 0, ',', '.') }}</p>
                     </div>
                 </div>
                 <div
-                    class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center">
-                        <i data-lucide="shopping-cart" class="w-6 h-6 text-amber-600 dark:text-amber-400"></i>
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="shopping-cart" class="w-5 h-5 text-amber-600 dark:text-amber-400"></i>
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Transaksi</p>
-                        <p class="text-2xl font-extrabold text-slate-800 dark:text-white">
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Total Transaksi</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">
                             {{ number_format($metrics['total_transactions']) }}</p>
                     </div>
                 </div>
                 <div
-                    class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-xl bg-rose-50 dark:bg-rose-900/30 flex items-center justify-center">
-                        <i data-lucide="pie-chart" class="w-6 h-6 text-rose-600 dark:text-rose-400"></i>
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="pie-chart" class="w-5 h-5 text-rose-600 dark:text-rose-400"></i>
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Pajak</p>
-                        <p class="text-2xl font-extrabold text-slate-800 dark:text-white">Rp
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Total Pajak</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">Rp
                             {{ number_format($metrics['total_pajak'], 0, ',', '.') }}</p>
                     </div>
                 </div>
                 <div
-                    class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
-                    <div class="w-12 h-12 rounded-xl bg-sky-50 dark:bg-sky-900/30 flex items-center justify-center">
-                        <i data-lucide="wifi" class="w-6 h-6 text-sky-600 dark:text-sky-400"></i>
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-sky-50 dark:bg-sky-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="wifi" class="w-5 h-5 text-sky-600 dark:text-sky-400"></i>
                     </div>
-                    <div>
-                        <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Int. Fee</p>
-                        <p class="text-2xl font-extrabold text-slate-800 dark:text-white">Rp
-                            {{ number_format($metrics['total_internet_fee'], 0, ',', '.') }}</p>
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Fee Online (Int. Fee)</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">Rp {{ number_format($metrics['total_internet_fee'], 0, ',', '.') }}</p>
+                        <p class="text-[10px] text-slate-400 truncate">Payment Gateway</p>
+                    </div>
+                </div>
+                <div
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-violet-50 dark:bg-violet-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="wallet" class="w-5 h-5 text-violet-600 dark:text-violet-400"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Fee Tunai (Cash POS)</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">Rp {{ number_format($metrics['total_cash_fee'], 0, ',', '.') }}</p>
+                        <p class="text-[10px] truncate">
+                            Tertahan: <span class="text-amber-600 font-bold">Rp {{ number_format($metrics['total_cash_fee_unsettled'] ?? 0, 0, ',', '.') }}</span>
+                            • Lunas: <span class="text-emerald-600 font-bold">Rp {{ number_format($metrics['total_cash_fee_settled'] ?? 0, 0, ',', '.') }}</span>
+                        </p>
                     </div>
                 </div>
             </div>
@@ -1039,6 +1081,28 @@
                     </div>
                 </x-admin.card>
 
+                @if($this->canSeePaymentTab())
+                    @php
+                        $unsettledCashCount = \App\Models\Cart::where('event_uid', $this->eventUid)
+                            ->where('payment_type', 'cash')
+                            ->where('cash_fee_amount', '>', 0)
+                            ->where('cash_fee_settled', false)
+                            ->whereNull('cash_scan_allowed_at')
+                            ->count();
+                    @endphp
+                    @if($unsettledCashCount > 0)
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-2xl text-amber-800 dark:text-amber-200 text-xs">
+                            <div class="flex items-center gap-2.5">
+                                <i data-lucide="shield-alert" class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0"></i>
+                                <span>Terdapat <strong>{{ $unsettledCashCount }}</strong> transaksi tunai yang scan tiketnya ditahan sampai biaya layanan diselesaikan dengan Admin.</span>
+                            </div>
+                            <x-admin.button type="button" wire:click="allowAllCashScan" wire:loading.attr="disabled" size="sm" variant="primary">
+                                Izinkan Semua Scan Tunai
+                            </x-admin.button>
+                        </div>
+                    @endif
+                @endif
+
                 <x-admin.table title="Daftar Transaksi Terfilter" :headers="['User', 'Invoice', 'Payment', 'Verifikasi', 'Tanggal', 'Aksi']" :count="$transactions->total()">
                     @forelse($transactions as $trx)
                         @php
@@ -1076,10 +1140,34 @@
                                 </span>
                             </td>
                             <td class="px-5 py-4">
-                                <span
-                                    class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-700">
-                                    {{ strtoupper($trx->payment_type ?? 'N/A') }}
-                                </span>
+                                <div class="flex flex-col gap-1 items-start">
+                                    <span
+                                        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-700">
+                                        {{ strtoupper($trx->payment_type ?? 'N/A') }}
+                                    </span>
+                                    @if($isCash)
+                                        @if((int) ($trx->cash_fee_amount ?? 0) > 0)
+                                            @if($trx->isCashScanAllowed())
+                                                <span class="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                                                    <i data-lucide="check-circle" class="w-3 h-3"></i> Scan Diizinkan
+                                                </span>
+                                            @else
+                                                <span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                                                    <i data-lucide="lock" class="w-3 h-3"></i> Scan Ditahan (Fee Rp {{ number_format($trx->cash_fee_amount, 0, ',', '.') }})
+                                                </span>
+                                                @if($this->canSeePaymentTab())
+                                                    <button type="button" wire:click="allowCashScan('{{ $trx->uid }}')" wire:loading.attr="disabled" class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline">
+                                                        Izinkan Scan
+                                                    </button>
+                                                @endif
+                                            @endif
+                                        @else
+                                            <span class="inline-flex items-center gap-1 text-[10px] font-medium text-slate-400 dark:text-slate-500">
+                                                <i data-lucide="check" class="w-3 h-3"></i> Scan Aktif (Bebas Fee)
+                                            </span>
+                                        @endif
+                                    @endif
+                                </div>
                             </td>
                             <td class="px-5 py-4">
                                 <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border {{ $verificationClass }}">

@@ -82,6 +82,10 @@ class EventDetail extends Component
 
     public $paymentOtpEnabled = false;
 
+    public $cashFeeFixed = '0';
+
+    public $cashFeePercent = '0';
+
     public $bankRejectionReason = '';
 
     public $organizerLetterRejectionReason = '';
@@ -253,7 +257,10 @@ class EventDetail extends Component
                 ->selectRaw('COALESCE(SUM(COALESCE(line_snapshots.total_quantity, 0)), 0) as total_tickets')
                 ->selectRaw('COALESCE(SUM('.$ownerRevenueExpr.'), 0) as total_revenue')
                 ->selectRaw('COALESCE(SUM('.$taxExpr.'), 0) as total_pajak')
-                ->selectRaw('COALESCE(SUM(COALESCE(carts.internet_fee, 0)), 0) as total_internet_fee')
+                ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) != 'cash' THEN COALESCE(carts.internet_fee, 0) ELSE 0 END), 0) as total_internet_fee")
+                ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' THEN COALESCE(carts.cash_fee_amount, 0) ELSE 0 END), 0) as total_cash_fee")
+                ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' AND (carts.cash_fee_settled = 1 OR carts.cash_scan_allowed_at IS NOT NULL) THEN COALESCE(carts.cash_fee_amount, 0) ELSE 0 END), 0) as total_cash_fee_settled")
+                ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' AND (carts.cash_fee_settled = 0 OR carts.cash_fee_settled IS NULL) AND carts.cash_scan_allowed_at IS NULL THEN COALESCE(carts.cash_fee_amount, 0) ELSE 0 END), 0) as total_cash_fee_unsettled")
                 ->first();
 
             return [
@@ -262,20 +269,29 @@ class EventDetail extends Component
                 'total_tickets' => (int) ($row->total_tickets ?? 0),
                 'total_pajak' => (int) ($row->total_pajak ?? 0),
                 'total_internet_fee' => (int) ($row->total_internet_fee ?? 0),
+                'total_cash_fee' => (int) ($row->total_cash_fee ?? 0),
+                'total_cash_fee_settled' => (int) ($row->total_cash_fee_settled ?? 0),
+                'total_cash_fee_unsettled' => (int) ($row->total_cash_fee_unsettled ?? 0),
             ];
         }
 
         $carts = (clone $query)->with('hargaCarts')->get();
         $totalTransactions = $carts->count();
         $snapshotTotals = app(FinancialSnapshotService::class)->collectionTotals($carts);
-        $totalInternetFee = $query->sum('internet_fee');
+        $totalInternetFee = $carts->where('payment_type', '!=', 'cash')->sum('internet_fee');
+        $totalCashFee = $carts->where('payment_type', 'cash')->sum('cash_fee_amount');
+        $totalCashFeeSettled = $carts->where('payment_type', 'cash')->filter(fn ($c) => (bool) $c->cash_fee_settled || $c->cash_scan_allowed_at !== null)->sum('cash_fee_amount');
+        $totalCashFeeUnsettled = $carts->where('payment_type', 'cash')->filter(fn ($c) => ! (bool) $c->cash_fee_settled && $c->cash_scan_allowed_at === null)->sum('cash_fee_amount');
 
         return [
             'total_transactions' => $totalTransactions,
             'total_revenue' => $snapshotTotals['owner_revenue'],
             'total_tickets' => $snapshotTotals['total_quantity'],
             'total_pajak' => $snapshotTotals['tax_total'],
-            'total_internet_fee' => $totalInternetFee,
+            'total_internet_fee' => (int) $totalInternetFee,
+            'total_cash_fee' => (int) $totalCashFee,
+            'total_cash_fee_settled' => (int) $totalCashFeeSettled,
+            'total_cash_fee_unsettled' => (int) $totalCashFeeUnsettled,
         ];
     }
 
@@ -342,6 +358,8 @@ class EventDetail extends Component
 
         $event = $this->getCurrentEventModel();
         $this->paymentOtpEnabled = (bool) $event->payment_otp_enabled;
+        $this->cashFeeFixed = (string) ((int) ($event->cash_fee_fixed ?? 0));
+        $this->cashFeePercent = (string) ((float) ($event->cash_fee_percent ?? 0));
         $event->load(['eventPaymentGateways' => function ($query) {
             $query->select([
                 'id',
@@ -569,6 +587,67 @@ class EventDetail extends Component
             ->checkForContractualChanges($this->getCurrentEventModel(), Auth::user()?->uid);
 
         session()->flash('message', 'Pengaturan OTP pembayaran event berhasil diperbarui.');
+    }
+
+    public function saveCashFeeConfig(): void
+    {
+        $this->authorizePaymentManagement();
+
+        $this->validate([
+            'cashFeeFixed' => ['required', 'numeric', 'min:0', 'max:1000000000'],
+            'cashFeePercent' => ['required', 'numeric', 'min:0', 'max:100'],
+        ]);
+
+        $event = $this->getCurrentEventModel();
+        $actor = Auth::user();
+        abort_unless($actor, 403);
+
+        DB::transaction(function () use ($event) {
+            $event = Event::query()->lockForUpdate()->findOrFail($event->id);
+            $event->update([
+                'cash_fee_fixed' => (int) $this->cashFeeFixed,
+                'cash_fee_percent' => (float) $this->cashFeePercent,
+            ]);
+        });
+
+        $this->cashFeeFixed = (string) (int) $this->cashFeeFixed;
+        $this->cashFeePercent = (string) (float) $this->cashFeePercent;
+
+        session()->flash('message', 'Pengaturan biaya layanan transaksi tunai (cash) berhasil disimpan.');
+    }
+
+    public function allowCashScan(string $cartUid): void
+    {
+        $this->authorizePaymentManagement();
+
+        $cart = Cart::where('uid', $cartUid)
+            ->where('event_uid', $this->eventUid)
+            ->where('payment_type', 'cash')
+            ->firstOrFail();
+
+        $cart->update([
+            'cash_fee_settled' => true,
+            'cash_scan_allowed_at' => now(),
+            'cash_scan_allowed_by' => auth()->user()?->uid,
+        ]);
+
+        session()->flash('message', 'Izin scan tiket transaksi tunai berhasil diberikan.');
+    }
+
+    public function allowAllCashScan(): void
+    {
+        $this->authorizePaymentManagement();
+
+        Cart::where('event_uid', $this->eventUid)
+            ->where('payment_type', 'cash')
+            ->where('cash_fee_settled', false)
+            ->update([
+                'cash_fee_settled' => true,
+                'cash_scan_allowed_at' => now(),
+                'cash_scan_allowed_by' => auth()->user()?->uid,
+            ]);
+
+        session()->flash('message', 'Semua tiket transaksi tunai untuk event ini telah diizinkan untuk dipindai.');
     }
 
     public function approveBankAccount(): void
@@ -1317,6 +1396,9 @@ class EventDetail extends Component
                 'total_tickets' => 0,
                 'total_pajak' => 0,
                 'total_internet_fee' => 0,
+                'total_cash_fee' => 0,
+                'total_cash_fee_settled' => 0,
+                'total_cash_fee_unsettled' => 0,
             ];
         $paymentGateways = collect();
         $mouPreview = null;
