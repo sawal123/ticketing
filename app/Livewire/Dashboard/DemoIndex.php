@@ -570,6 +570,7 @@ class DemoIndex extends Component
 
             $this->selectedTickets = [];
             $this->loadAvailableTickets();
+            $this->dispatch('pos-events-updated', events: $this->getPosEventsPayload());
             $this->dispatch('open-modal', name: 'cash-transaction-success-modal');
         } catch (ValidationException $e) {
             $this->loadAvailableTickets();
@@ -578,6 +579,12 @@ class DemoIndex extends Component
             $this->loadAvailableTickets();
             session()->flash('error', 'Gagal: '.$e->getMessage());
         }
+    }
+
+    public function openSellModal()
+    {
+        $this->dispatch('pos-events-updated', events: $this->getPosEventsPayload());
+        $this->dispatch('open-modal', name: 'sell-modal');
     }
 
     public function startAnotherCashTransaction()
@@ -598,6 +605,7 @@ class DemoIndex extends Component
         $this->isDirectEntry = false;
         $this->cashTransactionResult = [];
         $this->loadAvailableTickets();
+        $this->dispatch('pos-events-updated', events: $this->getPosEventsPayload());
         $this->dispatch('open-modal', name: 'sell-modal');
     }
 
@@ -663,6 +671,46 @@ class DemoIndex extends Component
         $maxQty = $ticket->status === 'active' ? $ticket->remainingQty() : 0;
         $this->selectedTickets[$index]['max_qty'] = $maxQty;
         $this->selectedTickets[$index]['qty'] = min(max(1, (int) $this->selectedTickets[$index]['qty']), max(1, $maxQty));
+    }
+
+    public function getPosEventsPayload(): array
+    {
+        $user = auth()->user();
+        $isAdmin = $user && $user->role === 'admin';
+        $ownerId = ($user && $user->role === 'staff') ? $user->parent_uid : $user?->uid;
+
+        $query = Event::query();
+        if (! $isAdmin) {
+            $query->where('user_uid', $ownerId);
+        }
+
+        $activeEvents = $query
+            ->where('konfirmasi', '1')
+            ->where('status', 'active')
+            ->with(['hargas' => fn ($q) => $q->orderBy('id')])
+            ->latest()
+            ->get();
+
+        return $activeEvents->map(function (Event $event) {
+            return [
+                'uid' => $event->uid,
+                'name' => $event->event,
+                'cover' => asset('storage/cover/'.$event->cover),
+                'fee' => (int) ($event->fee ?? 0),
+                'cash_fee_fixed' => (int) ($event->cash_fee_fixed ?? 0),
+                'cash_fee_percent' => (float) ($event->cash_fee_percent ?? 0),
+                'tickets' => $event->hargas->map(fn (Harga $ticket) => [
+                    'id' => $ticket->id,
+                    'kategori' => $ticket->kategori,
+                    'harga' => $ticket->effectivePrice(),
+                    'original_harga' => (int) $ticket->harga,
+                    'is_promo' => $ticket->hasActivePromo(),
+                    'promo_percent' => $ticket->promoDiscountPercent(),
+                    'status' => $ticket->status,
+                    'remaining_stock' => $ticket->remainingQty(),
+                ])->values()->all(),
+            ];
+        })->values()->all();
     }
 
     protected function generateCashInvoice(): string
@@ -755,26 +803,7 @@ class DemoIndex extends Component
             ->latest()
             ->get();
 
-        $posEventsPayload = $activeEvents->map(function (Event $event) {
-            return [
-                'uid' => $event->uid,
-                'name' => $event->event,
-                'cover' => asset('storage/cover/'.$event->cover),
-                'fee' => (int) ($event->fee ?? 0),
-                'cash_fee_fixed' => (int) ($event->cash_fee_fixed ?? 0),
-                'cash_fee_percent' => (float) ($event->cash_fee_percent ?? 0),
-                'tickets' => $event->hargas->map(fn (Harga $ticket) => [
-                    'id' => $ticket->id,
-                    'kategori' => $ticket->kategori,
-                    'harga' => $ticket->effectivePrice(),
-                    'original_harga' => (int) $ticket->harga,
-                    'is_promo' => $ticket->hasActivePromo(),
-                    'promo_percent' => $ticket->promoDiscountPercent(),
-                    'status' => $ticket->status,
-                    'remaining_stock' => $ticket->remainingQty(),
-                ])->values()->all(),
-            ];
-        })->values()->all();
+        $posEventsPayload = $this->getPosEventsPayload();
 
         // GRAPHIC ANALYTIC (Last 7 Days) - Like Admin Dashboard
         $last7Days = collect(range(6, 0))->map(function ($days) {

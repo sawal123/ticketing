@@ -1,4 +1,4 @@
-    <div class="space-y-6">
+    <div class="space-y-6" x-data="{}" wire:key="dashboard-overview-container">
     <!-- Header Section -->
     <div class="mb-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 class="text-2xl font-bold text-slate-800 dark:text-white uppercase tracking-tight">Dashboard</h2>
@@ -11,7 +11,14 @@
                     Tur Dashboard
                 </x-admin.button>
             @endif
-            <x-admin.button variant="primary" size="lg" icon="plus-circle" x-on:click="$dispatch('open-modal', { name: 'sell-modal' })">
+            <x-admin.button
+                variant="primary"
+                size="lg"
+                icon="plus-circle"
+                x-on:click="$dispatch('open-modal', { name: 'sell-modal' })"
+                onclick="window.dispatchEvent(new CustomEvent('open-modal', { detail: { name: 'sell-modal' } }))"
+                wire:click="openSellModal"
+            >
                 Jual Tiket
             </x-admin.button>
         </div>

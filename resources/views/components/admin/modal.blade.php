@@ -13,6 +13,7 @@
 
 @if ($clientLoading || $viewportScroll)
 <div
+    wire:ignore.self
     x-data="{
         show: false,
         loading: false,
@@ -20,10 +21,11 @@
         displayTitle: @js($title),
         previousBodyOverflow: null,
         open(detail) {
-            if (detail.name !== '{{ $name }}') return;
-            this.loading = detail.loading === true;
+            const modalName = detail?.name || (Array.isArray(detail) ? detail[0]?.name : null);
+            if (modalName !== '{{ $name }}') return;
+            this.loading = detail?.loading === true;
             this.loadError = '';
-            this.displayTitle = detail.title || @js($title);
+            this.displayTitle = detail?.title || @js($title);
             this.show = true;
         },
         close() {
@@ -45,10 +47,10 @@
         x-init="$watch('show', value => lockBackground(value))"
     @endif
     x-on:open-modal.window="open($event.detail)"
-    x-on:close-modal.window="if ($event.detail.name === '{{ $name }}') close()"
+    x-on:close-modal.window="if (($event.detail?.name || $event.detail?.[0]?.name) === '{{ $name }}') close()"
     @if ($clientLoading)
-        x-on:mge-modal-loaded.window="if ($event.detail.name === '{{ $name }}') { loading = false; loadError = ''; displayTitle = $event.detail.title || displayTitle }"
-        x-on:mge-modal-error.window="if ($event.detail.name === '{{ $name }}') { loading = false; loadError = $event.detail.message || 'Data editor tidak dapat dimuat. Silakan coba lagi.' }"
+        x-on:mge-modal-loaded.window="if (($event.detail?.name || $event.detail?.[0]?.name) === '{{ $name }}') { loading = false; loadError = ''; displayTitle = $event.detail.title || displayTitle }"
+        x-on:mge-modal-error.window="if (($event.detail?.name || $event.detail?.[0]?.name) === '{{ $name }}') { loading = false; loadError = $event.detail.message || 'Data editor tidak dapat dimuat. Silakan coba lagi.' }"
     @endif
 >
     <template x-teleport="body">
@@ -128,9 +130,10 @@
 </div>
 @else
 <div
+    wire:ignore.self
     x-data="{ show: false }"
-    x-on:open-modal.window="if ($event.detail.name === '{{ $name }}') show = true"
-    x-on:close-modal.window="if ($event.detail.name === '{{ $name }}') show = false"
+    x-on:open-modal.window="if (($event.detail?.name || $event.detail?.[0]?.name) === '{{ $name }}') show = true"
+    x-on:close-modal.window="if (($event.detail?.name || $event.detail?.[0]?.name) === '{{ $name }}') show = false"
 >
     <template x-teleport="body">
         <div

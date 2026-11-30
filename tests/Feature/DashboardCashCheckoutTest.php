@@ -445,6 +445,50 @@ class DashboardCashCheckoutTest extends TestCase
             ->assertDispatched('open-modal', fn ($event, $params) => ($params['name'] ?? null) === 'sell-modal');
     }
 
+    public function test_sell_ticket_modal_can_be_reopened_after_cash_checkout_and_syncs_pos_events(): void
+    {
+        Queue::fake();
+
+        $owner = $this->user(['role' => 'penyewa']);
+        $event = $this->event(['user_uid' => $owner->uid]);
+        $harga = $this->harga($event, ['qty' => 10]);
+
+        $component = Livewire::actingAs($owner)
+            ->test(DemoIndex::class)
+            ->call('submitCashPos', [
+                'event_uid' => $event->uid,
+                'selected_tickets' => [
+                    ['id' => $harga->id, 'qty' => 2],
+                ],
+                'buyer_name' => 'Pembeli Reopen',
+                'buyer_email' => 'reopen@example.test',
+                'buyer_birthday' => '1998-05-12',
+                'buyer_gender' => 'pria',
+                'partner_id' => null,
+                'voucher_code' => null,
+                'is_direct_entry' => false,
+            ])
+            ->assertDispatched('close-modal', fn ($event, $params) => ($params['name'] ?? null) === 'sell-modal')
+            ->assertDispatched('open-modal', fn ($event, $params) => ($params['name'] ?? null) === 'cash-transaction-success-modal');
+
+        // User closes cash transaction success modal
+        $component->call('closeCashTransactionSuccess')
+            ->assertDispatched('close-modal', fn ($event, $params) => ($params['name'] ?? null) === 'cash-transaction-success-modal')
+            ->assertSet('cashTransactionResult', []);
+
+        // User clicks "Jual Tiket" again on dashboard header without refreshing page
+        $component->call('openSellModal')
+            ->assertDispatched('open-modal', fn ($event, $params) => ($params['name'] ?? null) === 'sell-modal')
+            ->assertDispatched('pos-events-updated', function ($event, $params) {
+                $events = $params['events'] ?? [];
+
+                return count($events) === 1 && ($events[0]['tickets'][0]['remaining_stock'] ?? null) === 8;
+            })
+            ->assertSee('wire:click="openSellModal"', false)
+            ->assertSee('wire:ignore', false)
+            ->assertSee('id="pos-data-payload"', false);
+    }
+
     public function test_cash_checkout_keeps_committed_transaction_when_email_dispatch_fails(): void
     {
         $this->app->instance(BusDispatcher::class, new class implements BusDispatcher

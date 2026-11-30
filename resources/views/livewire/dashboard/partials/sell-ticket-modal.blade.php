@@ -1,5 +1,9 @@
 <!-- MODAL JUAL TIKET (POS SYSTEM - 0ms Alpine.js + Eager-Loaded Data) -->
+<!-- Livewire-updated POS events payload (placed outside wire:ignore so Livewire re-renders update stock) -->
+<span id="pos-data-payload" x-ref="posData" data-pos-events="{{ base64_encode(json_encode($posEventsPayload)) }}" class="hidden"></span>
+
 <div
+    wire:ignore
     x-data="{
         events: [],
         selectedEventUid: '',
@@ -20,11 +24,20 @@
         init() {
             this.syncEvents();
         },
-        syncEvents() {
-            const raw = this.$refs.posData?.dataset?.posEvents;
-            if (!raw) return;
-            const bytes = Uint8Array.from(atob(raw), c => c.charCodeAt(0));
-            this.events = JSON.parse(new TextDecoder().decode(bytes));
+        syncEvents(freshData = null) {
+            if (freshData && Array.isArray(freshData)) {
+                this.events = freshData;
+            } else {
+                const el = document.getElementById('pos-data-payload') || this.$refs.posData;
+                const raw = el?.dataset?.posEvents;
+                if (!raw) return;
+                try {
+                    const bytes = Uint8Array.from(atob(raw), c => c.charCodeAt(0));
+                    this.events = JSON.parse(new TextDecoder().decode(bytes));
+                } catch (e) {
+                    console.error('Failed to parse pos events', e);
+                }
+            }
             if (this.selectedEventUid) {
                 this.selectedEvent = this.events.find(e => e.uid === this.selectedEventUid) || null;
             }
@@ -183,6 +196,7 @@
             this.voucherError = '';
             this.voucherChecking = false;
             this.isDirectEntry = false;
+            this.submitting = false;
             this.clientError = '';
         },
         submitCheckout() {
@@ -209,11 +223,12 @@
         },
     }"
     x-on:open-modal.window="
-        if ($event.detail && $event.detail.name === 'sell-modal') { syncEvents(); }
-        if ($event.detail && $event.detail.name === 'cash-transaction-success-modal') { resetForm(); syncEvents(); }
+        const name = $event.detail?.name || (Array.isArray($event.detail) ? $event.detail[0]?.name : null);
+        if (name === 'sell-modal') { syncEvents(); }
+        if (name === 'cash-transaction-success-modal') { resetForm(); syncEvents(); }
     "
+    x-on:pos-events-updated.window="syncEvents($event.detail?.events || $event.detail)"
 >
-    <span x-ref="posData" data-pos-events="{{ base64_encode(json_encode($posEventsPayload)) }}" class="hidden"></span>
     <x-admin.modal name="sell-modal" title="Jual Tiket" icon="shopping-cart" :viewportScroll="true">
         <div class="space-y-6">
             <!-- Dynamic Event Title Subheader -->
