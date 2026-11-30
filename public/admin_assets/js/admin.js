@@ -3,30 +3,49 @@
  * Extracted from admin_template.html
  */
 
-document.addEventListener('livewire:navigated', function() {
-    // Theme initialization
-    initTheme();
+let lucideRenderScheduled = false;
 
-    // Lucide Icons initialization
-    if (typeof lucide !== 'undefined') {
-        lucide.createIcons();
+function scheduleLucideIcons() {
+    if (typeof lucide === 'undefined' || lucideRenderScheduled) {
+        return;
     }
 
-    // Sidebar overlay click listener
-    const overlay = document.getElementById('sidebarOverlay');
-    if (overlay) {
-        overlay.addEventListener('click', closeSidebar);
-    }
-});
-
-// Re-initialize icons after Livewire updates (e.g. tab switching, pagination)
-document.addEventListener('livewire:init', function() {
-    Livewire.hook('morph.updated', (el, component) => {
+    lucideRenderScheduled = true;
+    requestAnimationFrame(function() {
+        lucideRenderScheduled = false;
         if (typeof lucide !== 'undefined') {
             lucide.createIcons();
         }
     });
+}
+
+function initAdminShell() {
+    initTheme();
+    scheduleLucideIcons();
+
+    const overlay = document.getElementById('sidebarOverlay');
+    if (overlay) {
+        overlay.removeEventListener('click', closeSidebar);
+        overlay.addEventListener('click', closeSidebar);
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAdminShell);
+} else {
+    initAdminShell();
+}
+
+document.addEventListener('livewire:navigated', initAdminShell);
+
+// Defer icon replacement until after Livewire/Alpine finishes DOM morphing
+document.addEventListener('livewire:init', function() {
+    Livewire.hook('morph.updated', function() {
+        scheduleLucideIcons();
+    });
 });
+
+window.addEventListener('open-modal', scheduleLucideIcons);
 
 // Profile dropdown click outside listener
 document.addEventListener('click', function(e) {

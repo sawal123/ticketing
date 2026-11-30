@@ -3,6 +3,7 @@
 <span id="pos-data-payload" x-ref="posData" data-pos-events="{{ base64_encode(json_encode($posEventsPayload)) }}" class="hidden"></span>
 
 <div
+    wire:key="pos-sell-ticket-modal-root"
     wire:ignore
     x-data="{
         events: [],
@@ -234,7 +235,7 @@
     x-on:pos-events-updated.window="syncEvents($event.detail?.events || $event.detail)"
     x-on:pos-checkout-error.window="clientError = $event.detail?.message || (Array.isArray($event.detail) ? $event.detail[0]?.message : '') || ''"
 >
-    <x-admin.modal name="sell-modal" title="Jual Tiket" icon="shopping-cart" maxWidth="lg" :viewportScroll="true">
+    <x-admin.modal name="sell-modal" title="Jual Tiket" icon="shopping-cart" maxWidth="lg" :viewportScroll="true" :teleport="false">
         <div class="space-y-5">
             <!-- Dynamic Event Title Subheader -->
             <div x-show="selectedEvent" style="display: none;" class="flex items-center justify-between gap-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 px-3 py-2">
