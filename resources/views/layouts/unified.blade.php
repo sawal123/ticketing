@@ -8,6 +8,34 @@
     <title>{{ $title ?? 'Dashboard Admin' }}</title>
     <link rel="shortcut icon" href="{{ asset('storage/icon/' . ($logo[0]->icon ?? '')) }}" type="image/x-icon">
 
+    <!-- Prevent Dark/Light Theme Flash on Load & wire:navigate -->
+    <script>
+        (function () {
+            function syncUnifiedTheme() {
+                var saved = localStorage.getItem('theme');
+                var prefers = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                var isDark = saved === 'dark' || (!saved && prefers);
+                document.documentElement.classList.toggle('dark', isDark);
+            }
+            syncUnifiedTheme();
+            if (!window.__gotikNavigateSwapBound) {
+                window.__gotikNavigateSwapBound = true;
+                document.addEventListener('alpine:navigating', function (e) {
+                    if (e.detail && typeof e.detail.onSwap === 'function') {
+                        e.detail.onSwap(function () {
+                            syncUnifiedTheme();
+                            if (typeof window.initAdminShell === 'function') {
+                                window.initAdminShell();
+                            } else if (typeof lucide !== 'undefined') {
+                                lucide.createIcons();
+                            }
+                        });
+                    }
+                });
+            }
+        })();
+    </script>
+
     <!-- Tailwind CSS (Vite) -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
@@ -25,9 +53,6 @@
 
     <!-- Custom CSS -->
     <link rel="stylesheet" href="{{ asset('admin_assets/css/admin.css') }}" data-navigate-track>
-
-    <!-- Custom JS -->
-    <script src="{{ asset('admin_assets/js/admin.js') }}?v={{ @filemtime(public_path('admin_assets/js/admin.js')) ?: 1 }}" data-navigate-once defer></script>
 
     <!-- Flatpickr CDN -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
@@ -64,6 +89,7 @@
     </div>
 
     @livewireScripts
+    <script src="{{ asset('admin_assets/js/admin.js') }}?v={{ @filemtime(public_path('admin_assets/js/admin.js')) ?: 1 }}" data-navigate-once></script>
     @stack('scripts')
 </body>
 
