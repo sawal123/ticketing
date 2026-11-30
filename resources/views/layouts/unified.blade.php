@@ -27,7 +27,7 @@
     <link rel="stylesheet" href="{{ asset('admin_assets/css/admin.css') }}" data-navigate-track>
 
     <!-- Custom JS -->
-    <script src="{{ asset('admin_assets/js/admin.js') }}" data-navigate-once defer></script>
+    <script src="{{ asset('admin_assets/js/admin.js') }}?v={{ @filemtime(public_path('admin_assets/js/admin.js')) ?: 1 }}" data-navigate-once defer></script>
 
     <!-- Flatpickr CDN -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">

@@ -1,4 +1,4 @@
-    <div class="space-y-6" x-data="{}" wire:key="dashboard-overview-container">
+    <div class="space-y-6" x-data="{}" wire:key="dashboard-overview-container" x-on:pos-events-updated.window="$nextTick(() => { if (window.lucide) window.lucide.createIcons(); })">
     <!-- Header Section -->
     <div wire:key="dashboard-header-section" class="mb-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 class="text-2xl font-bold text-slate-800 dark:text-white uppercase tracking-tight">Dashboard</h2>

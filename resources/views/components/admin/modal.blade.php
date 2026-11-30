@@ -29,6 +29,9 @@
             this.loadError = '';
             this.displayTitle = detail?.title || @js($title);
             this.show = true;
+            this.$nextTick(() => {
+                if (window.lucide) window.lucide.createIcons();
+            });
         },
         close() {
             this.show = false;
@@ -213,7 +216,7 @@
     wire:key="admin-modal-{{ $name }}"
     wire:ignore.self
     x-data="{ show: false }"
-    x-on:open-modal.window="if (($event.detail?.name || $event.detail?.[0]?.name) === '{{ $name }}') show = true"
+    x-on:open-modal.window="if (($event.detail?.name || $event.detail?.[0]?.name) === '{{ $name }}') { show = true; $nextTick(() => { if (window.lucide) window.lucide.createIcons(); }); }"
     x-on:close-modal.window="if (($event.detail?.name || $event.detail?.[0]?.name) === '{{ $name }}') show = false"
 >
     @if ($teleport)

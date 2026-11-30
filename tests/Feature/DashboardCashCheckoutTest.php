@@ -504,7 +504,8 @@ class DashboardCashCheckoutTest extends TestCase
             ->assertSee('wire:key="dashboard-sales-trend-section"', false)
             ->assertSee('wire:key="pos-sell-ticket-modal-root"', false)
             ->assertSee('wire:key="admin-modal-sell-modal"', false)
-            ->assertSee('wire:key="admin-modal-cash-transaction-success-modal"', false);
+            ->assertSee('wire:key="admin-modal-cash-transaction-success-modal"', false)
+            ->assertSee('lucide.createIcons()', false);
 
         $initialHtml = $component->html();
         $posSection = substr($initialHtml, (int) strpos($initialHtml, 'wire:key="pos-sell-ticket-modal-root"'));

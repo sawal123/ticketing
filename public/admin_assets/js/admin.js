@@ -19,8 +19,25 @@ function scheduleLucideIcons() {
     });
 }
 
+function bindLivewireLucideHooks() {
+    if (window.__gotikLucideHooksBound || typeof Livewire === 'undefined') {
+        return;
+    }
+
+    window.__gotikLucideHooksBound = true;
+
+    Livewire.hook('morph.updated', function() {
+        scheduleLucideIcons();
+    });
+
+    Livewire.hook('morph.added', function() {
+        scheduleLucideIcons();
+    });
+}
+
 function initAdminShell() {
     initTheme();
+    bindLivewireLucideHooks();
     scheduleLucideIcons();
 
     const overlay = document.getElementById('sidebarOverlay');
@@ -37,15 +54,12 @@ if (document.readyState === 'loading') {
 }
 
 document.addEventListener('livewire:navigated', initAdminShell);
+document.addEventListener('livewire:init', bindLivewireLucideHooks);
 
-// Defer icon replacement until after Livewire/Alpine finishes DOM morphing
-document.addEventListener('livewire:init', function() {
-    Livewire.hook('morph.updated', function() {
-        scheduleLucideIcons();
-    });
+window.addEventListener('open-modal', function() {
+    scheduleLucideIcons();
+    setTimeout(scheduleLucideIcons, 40);
 });
-
-window.addEventListener('open-modal', scheduleLucideIcons);
 
 // Profile dropdown click outside listener
 document.addEventListener('click', function(e) {
