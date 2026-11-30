@@ -556,6 +556,28 @@ class DashboardCashCheckoutTest extends TestCase
         $this->assertSame(5, $harga->fresh()->remainingQty());
     }
 
+    public function test_unified_layout_preserves_theme_and_icons_across_wire_navigate_swaps(): void
+    {
+        $layoutHtml = file_get_contents(resource_path('views/layouts/unified.blade.php'));
+        $adminJs = file_get_contents(public_path('admin_assets/js/admin.js'));
+
+        // Head must synchronously restore dark theme and bind alpine:navigating onSwap before body paint
+        $headPart = substr($layoutHtml, 0, (int) strpos($layoutHtml, '</head>'));
+        $bodyPart = substr($layoutHtml, (int) strpos($layoutHtml, '<body'));
+
+        $this->assertStringContainsString("localStorage.getItem('theme')", $headPart);
+        $this->assertStringContainsString('alpine:navigating', $headPart);
+        $this->assertStringContainsString('e.detail.onSwap', $headPart);
+        $this->assertStringNotContainsString('admin_assets/js/admin.js', $headPart);
+        $this->assertStringContainsString('admin_assets/js/admin.js', $bodyPart);
+        $this->assertStringContainsString('data-navigate-once', $bodyPart);
+
+        // admin.js must be wrapped in an idempotent IIFE without top-level let/const redeclaration hazards
+        $this->assertDoesNotMatchRegularExpression('/^(let|const)\s+/m', $adminJs);
+        $this->assertStringContainsString('alpine:navigating', $adminJs);
+        $this->assertStringContainsString('window.initAdminShell', $adminJs);
+    }
+
     public function test_cash_checkout_allows_optional_birthday_and_gender_while_rejecting_invalid_values(): void
     {
         Queue::fake();
