@@ -139,10 +139,10 @@ class DemoIndex extends Component
             ])
             ->values()
             ->all();
-        $this->buyerName = $payload['buyer_name'] ?? '';
-        $this->buyerEmail = $payload['buyer_email'] ?? '';
-        $this->buyerBirthday = $payload['buyer_birthday'] ?? '';
-        $this->buyerGender = $payload['buyer_gender'] ?? '';
+        $this->buyerName = trim((string) ($payload['buyer_name'] ?? ''));
+        $this->buyerEmail = trim((string) ($payload['buyer_email'] ?? ''));
+        $this->buyerBirthday = filled($payload['buyer_birthday'] ?? null) ? trim((string) $payload['buyer_birthday']) : null;
+        $this->buyerGender = filled($payload['buyer_gender'] ?? null) ? trim((string) $payload['buyer_gender']) : null;
         $this->partnerId = $payload['partner_id'] ?? null;
         $this->voucherCode = isset($payload['voucher_code']) ? strtoupper(trim((string) $payload['voucher_code'])) : '';
         $this->isDirectEntry = (bool) ($payload['is_direct_entry'] ?? false);
@@ -278,19 +278,22 @@ class DemoIndex extends Component
 
     public function checkout()
     {
-        $this->validate([
-            'selectedEventId' => 'required',
-            'selectedTickets' => 'required|array|min:1',
-            'selectedTickets.*.id' => 'required|integer|distinct',
-            'selectedTickets.*.qty' => 'required|integer|min:1',
-            'buyerName' => 'required|string|max:255',
-            'buyerEmail' => 'required|email',
-            'buyerBirthday' => 'required|date',
-            'buyerGender' => 'required|in:pria,wanita',
-            'partnerId' => 'nullable|string|max:100',
-        ]);
+        $this->buyerBirthday = filled($this->buyerBirthday) ? $this->buyerBirthday : null;
+        $this->buyerGender = filled($this->buyerGender) ? $this->buyerGender : null;
 
         try {
+            $this->validate([
+                'selectedEventId' => 'required',
+                'selectedTickets' => 'required|array|min:1',
+                'selectedTickets.*.id' => 'required|integer|distinct',
+                'selectedTickets.*.qty' => 'required|integer|min:1',
+                'buyerName' => 'required|string|max:255',
+                'buyerEmail' => 'required|email',
+                'buyerBirthday' => 'nullable|date',
+                'buyerGender' => 'nullable|in:pria,wanita',
+                'partnerId' => 'nullable|string|max:100',
+            ]);
+
             $emailPayload = null;
             $result = null;
 
@@ -509,8 +512,8 @@ class DemoIndex extends Component
                     'email' => $this->buyerEmail,
                     'nomor' => '080000000000',
                     'alamat' => '-',
-                    'lahir' => $this->buyerBirthday,
-                    'gender' => $this->buyerGender,
+                    'lahir' => filled($this->buyerBirthday) ? (string) $this->buyerBirthday : '',
+                    'gender' => filled($this->buyerGender) ? (string) $this->buyerGender : '',
                 ]);
 
                 app(GateTokenService::class)->issueIfEnabled($cart);
@@ -570,14 +573,24 @@ class DemoIndex extends Component
 
             $this->selectedTickets = [];
             $this->loadAvailableTickets();
+            $this->dispatch('pos-events-updated', events: $this->getPosEventsPayload());
             $this->dispatch('open-modal', name: 'cash-transaction-success-modal');
         } catch (ValidationException $e) {
             $this->loadAvailableTickets();
+            $this->dispatch('pos-checkout-error', message: $e->validator->errors()->first());
             throw $e;
         } catch (Throwable $e) {
             $this->loadAvailableTickets();
-            session()->flash('error', 'Gagal: '.$e->getMessage());
+            $errorMessage = 'Gagal: '.$e->getMessage();
+            session()->flash('error', $errorMessage);
+            $this->dispatch('pos-checkout-error', message: $errorMessage);
         }
+    }
+
+    public function openSellModal()
+    {
+        $this->dispatch('pos-events-updated', events: $this->getPosEventsPayload());
+        $this->dispatch('open-modal', name: 'sell-modal');
     }
 
     public function startAnotherCashTransaction()
@@ -598,6 +611,7 @@ class DemoIndex extends Component
         $this->isDirectEntry = false;
         $this->cashTransactionResult = [];
         $this->loadAvailableTickets();
+        $this->dispatch('pos-events-updated', events: $this->getPosEventsPayload());
         $this->dispatch('open-modal', name: 'sell-modal');
     }
 
@@ -663,6 +677,46 @@ class DemoIndex extends Component
         $maxQty = $ticket->status === 'active' ? $ticket->remainingQty() : 0;
         $this->selectedTickets[$index]['max_qty'] = $maxQty;
         $this->selectedTickets[$index]['qty'] = min(max(1, (int) $this->selectedTickets[$index]['qty']), max(1, $maxQty));
+    }
+
+    public function getPosEventsPayload(): array
+    {
+        $user = auth()->user();
+        $isAdmin = $user && $user->role === 'admin';
+        $ownerId = ($user && $user->role === 'staff') ? $user->parent_uid : $user?->uid;
+
+        $query = Event::query();
+        if (! $isAdmin) {
+            $query->where('user_uid', $ownerId);
+        }
+
+        $activeEvents = $query
+            ->where('konfirmasi', '1')
+            ->where('status', 'active')
+            ->with(['hargas' => fn ($q) => $q->orderBy('id')])
+            ->latest()
+            ->get();
+
+        return $activeEvents->map(function (Event $event) {
+            return [
+                'uid' => $event->uid,
+                'name' => $event->event,
+                'cover' => asset('storage/cover/'.$event->cover),
+                'fee' => (int) ($event->fee ?? 0),
+                'cash_fee_fixed' => (int) ($event->cash_fee_fixed ?? 0),
+                'cash_fee_percent' => (float) ($event->cash_fee_percent ?? 0),
+                'tickets' => $event->hargas->map(fn (Harga $ticket) => [
+                    'id' => $ticket->id,
+                    'kategori' => $ticket->kategori,
+                    'harga' => $ticket->effectivePrice(),
+                    'original_harga' => (int) $ticket->harga,
+                    'is_promo' => $ticket->hasActivePromo(),
+                    'promo_percent' => $ticket->promoDiscountPercent(),
+                    'status' => $ticket->status,
+                    'remaining_stock' => $ticket->remainingQty(),
+                ])->values()->all(),
+            ];
+        })->values()->all();
     }
 
     protected function generateCashInvoice(): string
@@ -755,26 +809,7 @@ class DemoIndex extends Component
             ->latest()
             ->get();
 
-        $posEventsPayload = $activeEvents->map(function (Event $event) {
-            return [
-                'uid' => $event->uid,
-                'name' => $event->event,
-                'cover' => asset('storage/cover/'.$event->cover),
-                'fee' => (int) ($event->fee ?? 0),
-                'cash_fee_fixed' => (int) ($event->cash_fee_fixed ?? 0),
-                'cash_fee_percent' => (float) ($event->cash_fee_percent ?? 0),
-                'tickets' => $event->hargas->map(fn (Harga $ticket) => [
-                    'id' => $ticket->id,
-                    'kategori' => $ticket->kategori,
-                    'harga' => $ticket->effectivePrice(),
-                    'original_harga' => (int) $ticket->harga,
-                    'is_promo' => $ticket->hasActivePromo(),
-                    'promo_percent' => $ticket->promoDiscountPercent(),
-                    'status' => $ticket->status,
-                    'remaining_stock' => $ticket->remainingQty(),
-                ])->values()->all(),
-            ];
-        })->values()->all();
+        $posEventsPayload = $this->getPosEventsPayload();
 
         // GRAPHIC ANALYTIC (Last 7 Days) - Like Admin Dashboard
         $last7Days = collect(range(6, 0))->map(function ($days) {

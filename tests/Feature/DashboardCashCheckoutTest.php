@@ -445,6 +445,178 @@ class DashboardCashCheckoutTest extends TestCase
             ->assertDispatched('open-modal', fn ($event, $params) => ($params['name'] ?? null) === 'sell-modal');
     }
 
+    public function test_sell_ticket_modal_can_be_reopened_after_cash_checkout_and_syncs_pos_events(): void
+    {
+        Queue::fake();
+
+        $owner = $this->user(['role' => 'penyewa']);
+        $event = $this->event(['user_uid' => $owner->uid]);
+        $harga = $this->harga($event, ['qty' => 10]);
+
+        $component = Livewire::actingAs($owner)
+            ->test(DemoIndex::class)
+            ->call('submitCashPos', [
+                'event_uid' => $event->uid,
+                'selected_tickets' => [
+                    ['id' => $harga->id, 'qty' => 2],
+                ],
+                'buyer_name' => 'Pembeli Reopen',
+                'buyer_email' => 'reopen@example.test',
+                'buyer_birthday' => '1998-05-12',
+                'buyer_gender' => 'pria',
+                'partner_id' => null,
+                'voucher_code' => null,
+                'is_direct_entry' => false,
+            ])
+            ->assertDispatched('close-modal', fn ($event, $params) => ($params['name'] ?? null) === 'sell-modal')
+            ->assertDispatched('open-modal', fn ($event, $params) => ($params['name'] ?? null) === 'cash-transaction-success-modal');
+
+        // User closes cash transaction success modal
+        $component->call('closeCashTransactionSuccess')
+            ->assertDispatched('close-modal', fn ($event, $params) => ($params['name'] ?? null) === 'cash-transaction-success-modal')
+            ->assertSet('cashTransactionResult', []);
+
+        // User clicks "Jual Tiket" again on dashboard header without refreshing page
+        $component->call('openSellModal')
+            ->assertDispatched('open-modal', fn ($event, $params) => ($params['name'] ?? null) === 'sell-modal')
+            ->assertDispatched('pos-events-updated', function ($event, $params) {
+                $events = $params['events'] ?? [];
+
+                return count($events) === 1 && ($events[0]['tickets'][0]['remaining_stock'] ?? null) === 8;
+            })
+            ->assertSee('wire:click="openSellModal"', false)
+            ->assertSee('wire:ignore', false)
+            ->assertSee('id="pos-data-payload"', false);
+    }
+
+    public function test_dashboard_pos_modals_stay_inside_livewire_tree_and_keep_stable_wire_keys_across_checkout(): void
+    {
+        Queue::fake();
+
+        $owner = $this->user(['role' => 'penyewa']);
+        $event = $this->event(['user_uid' => $owner->uid]);
+        $harga = $this->harga($event, ['qty' => 10]);
+
+        $component = Livewire::actingAs($owner)
+            ->test(DemoIndex::class)
+            ->assertSee('wire:key="dashboard-header-section"', false)
+            ->assertSee('wire:key="dashboard-stats-grid"', false)
+            ->assertSee('wire:key="dashboard-sales-trend-section"', false)
+            ->assertSee('wire:key="pos-sell-ticket-modal-root"', false)
+            ->assertSee('wire:key="admin-modal-sell-modal"', false)
+            ->assertSee('wire:key="admin-modal-cash-transaction-success-modal"', false)
+            ->assertSee('lucide.createIcons()', false);
+
+        $initialHtml = $component->html();
+        $posSection = substr($initialHtml, (int) strpos($initialHtml, 'wire:key="pos-sell-ticket-modal-root"'));
+        $this->assertStringNotContainsString('x-teleport="body"', $posSection);
+
+        // First cash checkout renders wire:click actions inside cash-transaction-success-modal within Livewire DOM tree
+        $component->call('submitCashPos', [
+            'event_uid' => $event->uid,
+            'selected_tickets' => [
+                ['id' => $harga->id, 'qty' => 2],
+            ],
+            'buyer_name' => 'Pembeli Satu',
+            'buyer_email' => 'satu@example.test',
+            'buyer_birthday' => '',
+            'buyer_gender' => '',
+            'partner_id' => null,
+            'voucher_code' => null,
+            'is_direct_entry' => false,
+        ])
+            ->assertHasNoErrors()
+            ->assertSee('wire:click="startAnotherCashTransaction"', false)
+            ->assertSee('wire:click="closeCashTransactionSuccess"', false);
+
+        $afterFirstCheckoutHtml = $component->html();
+        $posSectionAfter = substr($afterFirstCheckoutHtml, (int) strpos($afterFirstCheckoutHtml, 'wire:key="pos-sell-ticket-modal-root"'));
+        $this->assertStringNotContainsString('x-teleport="body"', $posSectionAfter);
+
+        // Subsequent checkout via startAnotherCashTransaction -> submitCashPos succeeds without refresh
+        $component->call('startAnotherCashTransaction')
+            ->assertDispatched('open-modal', fn ($event, $params) => ($params['name'] ?? null) === 'sell-modal')
+            ->call('submitCashPos', [
+                'event_uid' => $event->uid,
+                'selected_tickets' => [
+                    ['id' => $harga->id, 'qty' => 3],
+                ],
+                'buyer_name' => 'Pembeli Dua',
+                'buyer_email' => 'dua@example.test',
+                'buyer_birthday' => '',
+                'buyer_gender' => '',
+                'partner_id' => null,
+                'voucher_code' => null,
+                'is_direct_entry' => false,
+            ])
+            ->assertHasNoErrors()
+            ->assertDispatched('open-modal', fn ($event, $params) => ($params['name'] ?? null) === 'cash-transaction-success-modal');
+
+        $this->assertSame(5, (int) $harga->fresh()->sold_qty);
+        $this->assertSame(5, $harga->fresh()->remainingQty());
+    }
+
+    public function test_cash_checkout_allows_optional_birthday_and_gender_while_rejecting_invalid_values(): void
+    {
+        Queue::fake();
+
+        $owner = $this->user(['role' => 'penyewa']);
+        $event = $this->event(['user_uid' => $owner->uid]);
+        $harga = $this->harga($event, ['qty' => 10]);
+
+        Livewire::actingAs($owner)
+            ->test(DemoIndex::class)
+            ->call('submitCashPos', [
+                'event_uid' => $event->uid,
+                'selected_tickets' => [
+                    ['id' => $harga->id, 'qty' => 1],
+                ],
+                'buyer_name' => 'Pembeli Tanpa Opsional',
+                'buyer_email' => 'tanpa-opsional@example.test',
+                'buyer_birthday' => '',
+                'buyer_gender' => '',
+                'partner_id' => null,
+                'voucher_code' => null,
+                'is_direct_entry' => false,
+            ])
+            ->assertHasNoErrors()
+            ->assertDispatched('close-modal', fn ($event, $params) => ($params['name'] ?? null) === 'sell-modal')
+            ->assertDispatched('open-modal', fn ($event, $params) => ($params['name'] ?? null) === 'cash-transaction-success-modal');
+
+        $cart = Cart::with('cashBuyer')->first();
+        $this->assertNotNull($cart);
+        $this->assertSame(Cart::STATUS_SUCCESS, $cart->status);
+        $this->assertNull($cart->buyerGender());
+        $this->assertDatabaseHas('cashes', [
+            'uid' => $cart->uid,
+            'name' => 'Pembeli Tanpa Opsional',
+            'email' => 'tanpa-opsional@example.test',
+            'lahir' => '',
+            'gender' => '',
+        ]);
+
+        // Server-side validation still rejects malformed birthday or invalid gender values
+        Livewire::actingAs($owner)
+            ->test(DemoIndex::class)
+            ->call('submitCashPos', [
+                'event_uid' => $event->uid,
+                'selected_tickets' => [
+                    ['id' => $harga->id, 'qty' => 1],
+                ],
+                'buyer_name' => 'Pembeli Invalid',
+                'buyer_email' => 'invalid@example.test',
+                'buyer_birthday' => 'bukan-tanggal',
+                'buyer_gender' => 'lainnya',
+                'partner_id' => null,
+                'voucher_code' => null,
+                'is_direct_entry' => false,
+            ])
+            ->assertHasErrors(['buyerBirthday', 'buyerGender'])
+            ->assertDispatched('pos-checkout-error');
+
+        $this->assertDatabaseCount('cashes', 1);
+    }
+
     public function test_cash_checkout_keeps_committed_transaction_when_email_dispatch_fails(): void
     {
         $this->app->instance(BusDispatcher::class, new class implements BusDispatcher

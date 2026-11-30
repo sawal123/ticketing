@@ -1,6 +1,6 @@
-    <div class="space-y-6">
+    <div class="space-y-6" x-data="{}" wire:key="dashboard-overview-container" x-on:pos-events-updated.window="$nextTick(() => { if (window.lucide) window.lucide.createIcons(); })">
     <!-- Header Section -->
-    <div class="mb-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <div wire:key="dashboard-header-section" class="mb-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 class="text-2xl font-bold text-slate-800 dark:text-white uppercase tracking-tight">Dashboard</h2>
         <div class="flex flex-wrap items-center gap-3">
             <div data-tour="dashboard-help">
@@ -11,13 +11,20 @@
                     Tur Dashboard
                 </x-admin.button>
             @endif
-            <x-admin.button variant="primary" size="lg" icon="plus-circle" x-on:click="$dispatch('open-modal', { name: 'sell-modal' })">
+            <x-admin.button
+                variant="primary"
+                size="lg"
+                icon="plus-circle"
+                x-on:click="$dispatch('open-modal', { name: 'sell-modal' })"
+                wire:click="openSellModal"
+            >
                 Jual Tiket
             </x-admin.button>
         </div>
     </div>
 
     @if ($gettingStarted['visible'] ?? false)
+        <div wire:key="dashboard-getting-started-section">
         <x-admin.card class="overflow-hidden p-6 sm:p-8">
             <div class="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
                 <div class="min-w-0 flex-1 space-y-5">
@@ -82,9 +89,10 @@
                 </div>
             </div>
         </x-admin.card>
+        </div>
     @endif
 
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div wire:key="dashboard-stats-grid" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <!-- LEFT COLUMN: STATISTICS (7/12) -->
         <div class="lg:col-span-7 space-y-6">
             <!-- Total Omset (Large Card) -->
@@ -196,7 +204,8 @@
     </div>
 
     <!-- Main Trend Chart -->
-    <div data-tour="dashboard-sales-trend" class="mb-8" x-data="{
+    <div wire:key="dashboard-sales-trend-section" wire:ignore data-tour="dashboard-sales-trend" class="mb-8" x-data="{
+        chartInstance: null,
         labels: @js($chart['labels']),
         revenue: @js($chart['revenue']),
         cash: @js($chart['cash']),
@@ -217,7 +226,13 @@
             });
         },
         renderChart() {
-            new Chart(this.$refs.mainChart, {
+            const canvas = this.$refs.mainChart;
+            if (!canvas || typeof Chart === 'undefined') return;
+            const existing = typeof Chart.getChart === 'function' ? Chart.getChart(canvas) : this.chartInstance;
+            if (existing) {
+                existing.destroy();
+            }
+            this.chartInstance = new Chart(canvas, {
                 type: 'line',
                 data: {
                     labels: this.labels,
@@ -305,16 +320,20 @@
         </x-admin.card>
     </div>
 
-    <livewire:dashboard.qr-section />
+    <div wire:key="dashboard-qr-section">
+        <livewire:dashboard.qr-section />
+    </div>
 
     @if (auth()->user()?->role === 'penyewa')
-        <livewire:tutorials.interactive-tour tutorial-key="dashboard.overview" :steps="$dashboardTourSteps" />
+        <div wire:key="dashboard-tour-section">
+            <livewire:tutorials.interactive-tour tutorial-key="dashboard.overview" :steps="$dashboardTourSteps" />
+        </div>
     @endif
 
     @include('livewire.dashboard.partials.sell-ticket-modal')
 
     <!-- MODAL SUKSES TRANSAKSI CASH -->
-    <x-admin.modal name="cash-transaction-success-modal" title="Transaksi Cash Berhasil" icon="check-circle">
+    <x-admin.modal name="cash-transaction-success-modal" title="Transaksi Cash Berhasil" icon="check-circle" :teleport="false">
         @if(!empty($cashTransactionResult))
             <div class="space-y-6">
                 <div class="flex flex-col items-center text-center">
@@ -394,13 +413,13 @@
                 </div>
 
                 <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                    <x-admin.button wire:click="startAnotherCashTransaction" variant="secondary" icon="plus-circle" class="w-full">
+                    <x-admin.button x-on:click="show = false" wire:click="startAnotherCashTransaction" variant="secondary" icon="plus-circle" class="w-full">
                         Transaksi Baru
                     </x-admin.button>
                     <x-admin.button wire:click="viewLastCashTransaction" variant="primary" icon="external-link" class="w-full">
                         Lihat Transaksi
                     </x-admin.button>
-                    <x-admin.button wire:click="closeCashTransactionSuccess" variant="ghost" icon="x-circle" class="w-full">
+                    <x-admin.button x-on:click="show = false" wire:click="closeCashTransactionSuccess" variant="ghost" icon="x-circle" class="w-full">
                         Tutup
                     </x-admin.button>
                 </div>
@@ -409,7 +428,7 @@
     </x-admin.modal>
 
     <!-- MODAL GENDER DETAIL -->
-    <x-admin.modal name="gender-modal" title="Detail Data Gender" icon="users">
+    <x-admin.modal name="gender-modal" title="Detail Data Gender" icon="users" :teleport="false">
         <div class="space-y-6">
             <div class="grid grid-cols-2 gap-4">
                 <div class="p-4 bg-indigo-50 dark:bg-indigo-900/20 rounded-2xl border border-indigo-100 dark:border-indigo-800 text-center">

@@ -1,5 +1,10 @@
 <!-- MODAL JUAL TIKET (POS SYSTEM - 0ms Alpine.js + Eager-Loaded Data) -->
+<!-- Livewire-updated POS events payload (placed outside wire:ignore so Livewire re-renders update stock) -->
+<span id="pos-data-payload" x-ref="posData" data-pos-events="{{ base64_encode(json_encode($posEventsPayload)) }}" class="hidden"></span>
+
 <div
+    wire:key="pos-sell-ticket-modal-root"
+    wire:ignore
     x-data="{
         events: [],
         selectedEventUid: '',
@@ -20,17 +25,26 @@
         init() {
             this.syncEvents();
         },
-        syncEvents() {
-            const raw = this.$refs.posData?.dataset?.posEvents;
-            if (!raw) return;
-            const bytes = Uint8Array.from(atob(raw), c => c.charCodeAt(0));
-            this.events = JSON.parse(new TextDecoder().decode(bytes));
+        syncEvents(freshData = null) {
+            if (freshData && Array.isArray(freshData)) {
+                this.events = freshData;
+            } else {
+                const el = document.getElementById('pos-data-payload') || this.$refs.posData;
+                const raw = el?.dataset?.posEvents;
+                if (!raw) return;
+                try {
+                    const bytes = Uint8Array.from(atob(raw), c => c.charCodeAt(0));
+                    this.events = JSON.parse(new TextDecoder().decode(bytes));
+                } catch (e) {
+                    console.error('Failed to parse pos events', e);
+                }
+            }
             if (this.selectedEventUid) {
                 this.selectedEvent = this.events.find(e => e.uid === this.selectedEventUid) || null;
             }
         },
         formatNumber(val) {
-            return (Number(val) || 0).toLocaleString('en-US');
+            return (Number(val) || 0).toLocaleString('id-ID');
         },
         selectEvent(uid) {
             const ev = this.events.find(e => e.uid === uid);
@@ -183,6 +197,7 @@
             this.voucherError = '';
             this.voucherChecking = false;
             this.isDirectEntry = false;
+            this.submitting = false;
             this.clientError = '';
         },
         submitCheckout() {
@@ -191,15 +206,19 @@
                 this.clientError = 'Pilih minimal 1 kategori tiket terlebih dahulu.';
                 return;
             }
+            if (!(this.buyerName || '').trim() || !(this.buyerEmail || '').trim()) {
+                this.clientError = 'Nama lengkap dan email pembeli wajib diisi.';
+                return;
+            }
             this.clientError = '';
             this.submitting = true;
             $wire.submitCashPos({
                 event_uid: this.selectedEventUid,
                 selected_tickets: this.selectedTickets.map(i => ({ id: i.id, qty: parseInt(i.qty, 10) || 1 })),
-                buyer_name: this.buyerName,
-                buyer_email: this.buyerEmail,
-                buyer_birthday: this.buyerBirthday,
-                buyer_gender: this.buyerGender,
+                buyer_name: this.buyerName.trim(),
+                buyer_email: this.buyerEmail.trim(),
+                buyer_birthday: this.buyerBirthday || null,
+                buyer_gender: this.buyerGender || null,
                 partner_id: this.partnerId || null,
                 voucher_code: this.appliedVoucher ? this.appliedVoucher.code : null,
                 is_direct_entry: this.cashFee > 0 ? false : this.isDirectEntry,
@@ -209,15 +228,17 @@
         },
     }"
     x-on:open-modal.window="
-        if ($event.detail && $event.detail.name === 'sell-modal') { syncEvents(); }
-        if ($event.detail && $event.detail.name === 'cash-transaction-success-modal') { resetForm(); syncEvents(); }
+        const name = $event.detail?.name || (Array.isArray($event.detail) ? $event.detail[0]?.name : null);
+        if (name === 'sell-modal') { syncEvents(); }
+        if (name === 'cash-transaction-success-modal') { resetForm(); syncEvents(); }
     "
+    x-on:pos-events-updated.window="syncEvents($event.detail?.events || $event.detail)"
+    x-on:pos-checkout-error.window="clientError = $event.detail?.message || (Array.isArray($event.detail) ? $event.detail[0]?.message : '') || ''"
 >
-    <span x-ref="posData" data-pos-events="{{ base64_encode(json_encode($posEventsPayload)) }}" class="hidden"></span>
-    <x-admin.modal name="sell-modal" title="Jual Tiket" icon="shopping-cart" :viewportScroll="true">
-        <div class="space-y-6">
+    <x-admin.modal name="sell-modal" title="Jual Tiket" icon="shopping-cart" maxWidth="lg" :viewportScroll="true" :teleport="false">
+        <div class="space-y-5">
             <!-- Dynamic Event Title Subheader -->
-            <div x-show="selectedEvent" style="display: none;" class="-mt-3 flex items-center justify-between gap-2 rounded-xl bg-indigo-50/70 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 px-3.5 py-2">
+            <div x-show="selectedEvent" style="display: none;" class="flex items-center justify-between gap-2 rounded-xl bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-100 dark:border-indigo-800/50 px-3 py-2">
                 <span class="text-xs font-extrabold uppercase tracking-wide text-indigo-700 dark:text-indigo-300 truncate" x-text="selectedEvent?.name || ''"></span>
                 <button type="button" x-on:click="resetForm()" class="text-[11px] font-bold text-slate-500 hover:text-indigo-600 dark:text-slate-400 whitespace-nowrap">
                     Ganti Event
@@ -226,27 +247,27 @@
 
             <!-- Flash & Validation Messages -->
             @if (session()->has('success'))
-                <div class="p-4 text-sm text-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 rounded-2xl border border-emerald-100 dark:border-emerald-800 flex items-center gap-3">
+                <div class="p-4 text-xs text-emerald-700 bg-emerald-50 dark:bg-emerald-900/30 rounded-2xl border border-emerald-100 dark:border-emerald-800 flex items-center gap-3">
                     <i data-lucide="check-circle" class="w-5 h-5 flex-shrink-0"></i>
                     <span class="font-bold">{{ session('success') }}</span>
                 </div>
             @endif
             @if (session()->has('error'))
-                <div class="p-4 text-sm text-rose-700 bg-rose-50 dark:bg-rose-900/30 rounded-2xl border border-rose-100 dark:border-rose-800 flex items-center gap-3">
+                <div class="p-4 text-xs text-rose-700 bg-rose-50 dark:bg-rose-900/30 rounded-2xl border border-rose-100 dark:border-rose-800 flex items-center gap-3">
                     <i data-lucide="alert-circle" class="w-5 h-5 flex-shrink-0"></i>
                     <span class="font-bold">{{ session('error') }}</span>
                 </div>
             @endif
-            <div x-show="clientError" style="display: none;" class="p-3.5 text-xs font-semibold text-rose-700 bg-rose-50 dark:bg-rose-900/30 rounded-2xl border border-rose-200 dark:border-rose-800" x-text="clientError"></div>
+            <div x-show="clientError" style="display: none;" class="p-3 text-xs font-semibold text-rose-700 bg-rose-50 dark:bg-rose-900/30 rounded-2xl border border-rose-200 dark:border-rose-800" x-text="clientError"></div>
 
             <!-- STEP 1: PILIH EVENT (0ms Instant) -->
-            <div x-show="!selectedEvent" class="space-y-4">
-                <p class="text-xs font-bold text-slate-400 uppercase tracking-widest px-1">Daftar Event Aktif</p>
-                <div class="grid grid-cols-1 gap-3 max-h-[50vh] overflow-y-auto pr-1 custom-scrollbar">
+            <div x-show="!selectedEvent" class="space-y-3">
+                <p class="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest px-1">Daftar Event Aktif</p>
+                <div class="grid grid-cols-1 gap-3">
                     <template x-for="ev in events" :key="ev.uid">
                         <button type="button" x-on:click="selectEvent(ev.uid)"
-                            class="w-full p-4 flex items-center gap-4 bg-slate-50 dark:bg-slate-900 rounded-2xl hover:bg-indigo-50 dark:hover:bg-indigo-900/30 transition-all border border-slate-200 dark:border-slate-700 hover:border-indigo-300 text-left group">
-                            <div class="w-12 h-12 rounded-xl overflow-hidden flex-shrink-0 ring-2 ring-slate-200 dark:ring-slate-700 group-hover:ring-indigo-300">
+                            class="w-full p-3 flex items-center gap-3 bg-slate-50 dark:bg-slate-900 rounded-2xl hover:bg-indigo-50 dark:hover:bg-indigo-900/30 transition-all border border-slate-200 dark:border-slate-700 hover:border-indigo-300 text-left group">
+                            <div class="w-11 h-11 rounded-xl overflow-hidden flex-shrink-0 ring-2 ring-slate-200 dark:ring-slate-700 group-hover:ring-indigo-300">
                                 <img :src="ev.cover" class="w-full h-full object-cover" :alt="ev.name">
                             </div>
                             <div class="flex-1 min-w-0">
@@ -265,202 +286,226 @@
                 </div>
             </div>
 
-            <!-- STEP 2: FORM TRANSAKSI (0ms Instant State & Live Total) -->
-            <div x-show="selectedEvent" style="display: none;" class="flex flex-col h-full">
-                <div class="space-y-5 max-h-[58vh] overflow-y-auto px-1 custom-scrollbar pb-4">
-                    <!-- Ticket Selector -->
-                    <div class="space-y-3">
-                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Tambah Kategori Tiket</label>
-                        <div class="relative">
-                            <select x-on:change="addTicket($event.target.value, $event.target)"
-                                class="w-full p-3 pl-10 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-bold focus:ring-2 focus:ring-indigo-500 transition-all outline-none appearance-none">
-                                <option value="">-- Pilih Tiket --</option>
-                                <template x-for="ticket in (selectedEvent?.tickets || [])" :key="ticket.id">
-                                    <option :value="ticket.id"
-                                        :disabled="ticket.status !== 'active' || ticket.remaining_stock < 1"
-                                        x-text="ticket.kategori + ' (Rp ' + formatNumber(ticket.harga) + (ticket.is_promo ? ' • -' + ticket.promo_percent + '%' : '') + ') - ' + (ticket.status !== 'active' ? 'Nonaktif' : (ticket.remaining_stock < 1 ? 'Sold Out' : 'Sisa ' + formatNumber(ticket.remaining_stock)))">
-                                    </option>
-                                </template>
-                            </select>
-                            <i data-lucide="tag" class="w-4 h-4 text-slate-400 absolute left-4 top-3.5 pointer-events-none"></i>
-                        </div>
-                        @error('selectedTickets')
-                            <p class="text-xs font-medium text-rose-500 px-1">{{ $message }}</p>
-                        @enderror
-
-                        <!-- Cart Items -->
-                        <div class="space-y-2">
-                            <template x-for="(item, index) in selectedTickets" :key="item.id">
-                                <div class="flex items-center gap-4 p-4 bg-indigo-50/50 dark:bg-indigo-900/10 border border-indigo-100 dark:border-indigo-800/50 rounded-2xl">
-                                    <div class="flex-1 min-w-0">
-                                        <h5 class="text-sm font-black text-slate-800 dark:text-white uppercase truncate" x-text="item.name"></h5>
-                                        <div class="flex items-center gap-1.5 flex-wrap">
-                                            <template x-if="item.is_promo">
-                                                <span class="text-[10px] text-slate-400 line-through" x-text="'Rp ' + formatNumber(item.original_price)"></span>
-                                            </template>
-                                            <p class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400" x-text="'Rp ' + formatNumber(item.price) + ' / tiket'"></p>
-                                            <template x-if="item.is_promo && item.promo_percent > 0">
-                                                <span class="px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[9px] font-extrabold" x-text="'-' + item.promo_percent + '%'"></span>
-                                            </template>
-                                        </div>
-                                        <p class="text-[10px] font-medium text-slate-400" x-text="'Stok tersedia: ' + formatNumber(item.max_qty)"></p>
-                                    </div>
-                                    <div class="flex items-center gap-3">
-                                        <div class="flex items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden h-9 shadow-sm">
-                                            <button type="button" x-on:click="decreaseQty(index)"
-                                                class="px-2.5 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-500 font-bold">-</button>
-                                            <input type="number" min="1" :max="item.max_qty"
-                                                x-model.number="item.qty" x-on:change="clampQty(index)"
-                                                class="w-12 text-center text-xs font-black bg-transparent border-x border-slate-100 dark:border-slate-700 outline-none">
-                                            <button type="button" x-on:click="increaseQty(index)"
-                                                :disabled="item.qty >= item.max_qty"
-                                                class="px-2.5 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-500 font-bold disabled:opacity-30 disabled:cursor-not-allowed">+</button>
-                                        </div>
-                                        <button type="button" x-on:click="removeTicket(index)"
-                                            class="w-9 h-9 flex items-center justify-center text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition-colors border border-rose-100 dark:border-rose-900/50"
-                                            title="Hapus item">
-                                            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4h8v2m-1 0v14a2 2 0 01-2 2H9a2 2 0 01-2-2V6h10z" />
-                                            </svg>
-                                        </button>
-                                    </div>
-                                </div>
-                            </template>
-                            <template x-if="selectedTickets.length === 0">
-                                <div class="p-4 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl text-center">
-                                    <p class="text-[10px] font-bold text-slate-400 uppercase">Keranjang Kosong</p>
-                                </div>
-                            </template>
-                        </div>
+            <!-- STEP 2: FORM TRANSAKSI (0ms Instant State & Live Total, Global Scroll) -->
+            <div x-show="selectedEvent" style="display: none;" class="space-y-4">
+                <!-- Ticket Selector -->
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                        <label class="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider px-1">Tambah Kategori Tiket</label>
+                        <span class="text-[10px] text-slate-500 dark:text-slate-400 italic">Pilih tiket untuk menambah ke keranjang</span>
                     </div>
+                    <div class="relative">
+                        <select x-on:change="addTicket($event.target.value, $event.target)"
+                            class="w-full py-3 pl-11 pr-4 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 transition-all outline-none appearance-none">
+                            <option value="">-- Pilih Tiket --</option>
+                            <template x-for="ticket in (selectedEvent?.tickets || [])" :key="ticket.id">
+                                <option :value="ticket.id"
+                                    :disabled="ticket.status !== 'active' || ticket.remaining_stock < 1"
+                                    x-text="ticket.kategori + ' (Rp ' + formatNumber(ticket.harga) + (ticket.is_promo ? ' • -' + ticket.promo_percent + '%' : '') + ') - ' + (ticket.status !== 'active' ? 'Nonaktif' : (ticket.remaining_stock < 1 ? 'Sold Out' : 'Sisa ' + formatNumber(ticket.remaining_stock)))">
+                                </option>
+                            </template>
+                        </select>
+                        <i data-lucide="tag" class="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                    </div>
+                    @error('selectedTickets')
+                        <p class="text-xs font-medium text-rose-500 px-1">{{ $message }}</p>
+                    @enderror
 
-                    <div class="h-px bg-slate-100 dark:bg-slate-700 mx-2"></div>
-
-                    <!-- Promo Code / Voucher Section -->
-                    <div class="space-y-2">
-                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Kode Promo / Voucher (Opsional)</label>
-                        <div class="flex items-center gap-2">
-                            <div class="relative flex-1">
-                                <input type="text" x-model="voucherInput" x-bind:disabled="appliedVoucher !== null || voucherChecking"
-                                    placeholder="Contoh: PROMOHEMAT"
-                                    class="w-full p-3 pl-10 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm uppercase font-mono font-bold focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-60">
-                                <i data-lucide="ticket" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none"></i>
+                    <!-- Cart Items -->
+                    <div class="mt-3 space-y-2">
+                        <template x-for="(item, index) in selectedTickets" :key="item.id">
+                            <div class="flex items-center gap-3 p-3 bg-indigo-50/50 dark:bg-indigo-900/10 border border-indigo-100 dark:border-indigo-800/50 rounded-2xl">
+                                <div class="flex-1 min-w-0">
+                                    <h5 class="text-xs font-black text-slate-800 dark:text-white uppercase truncate" x-text="item.name"></h5>
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <template x-if="item.is_promo">
+                                            <span class="text-[10px] text-slate-400 line-through" x-text="'Rp ' + formatNumber(item.original_price)"></span>
+                                        </template>
+                                        <p class="text-[10px] font-bold text-indigo-600 dark:text-indigo-400" x-text="'Rp ' + formatNumber(item.price) + ' / tiket'"></p>
+                                        <template x-if="item.is_promo && item.promo_percent > 0">
+                                            <span class="px-1.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 text-[9px] font-extrabold" x-text="'-' + item.promo_percent + '%'"></span>
+                                        </template>
+                                    </div>
+                                    <p class="text-[10px] font-medium text-slate-500 dark:text-slate-400" x-text="'Stok tersedia: ' + formatNumber(item.max_qty)"></p>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <div class="flex items-center bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden h-8 shadow-sm">
+                                        <button type="button" x-on:click="decreaseQty(index)"
+                                            class="px-2.5 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs">-</button>
+                                        <input type="number" min="1" :max="item.max_qty"
+                                            x-model.number="item.qty" x-on:change="clampQty(index)"
+                                            class="w-10 text-center text-xs font-black text-slate-800 dark:text-slate-100 bg-transparent border-x border-slate-100 dark:border-slate-700 outline-none">
+                                        <button type="button" x-on:click="increaseQty(index)"
+                                            :disabled="item.qty >= item.max_qty"
+                                            class="px-2.5 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-bold text-xs disabled:opacity-30 disabled:cursor-not-allowed">+</button>
+                                    </div>
+                                    <button type="button" x-on:click="removeTicket(index)"
+                                        class="w-8 h-8 flex items-center justify-center text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition-colors border border-rose-100 dark:border-rose-900/50"
+                                        title="Hapus item">
+                                        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4h8v2m-1 0v14a2 2 0 01-2 2H9a2 2 0 01-2-2V6h10z" />
+                                        </svg>
+                                    </button>
+                                </div>
                             </div>
-                            <template x-if="!appliedVoucher">
-                                <x-admin.button type="button" x-on:click="applyVoucher()" x-bind:disabled="voucherChecking || !voucherInput.trim()" variant="secondary" size="md">
-                                    <span x-show="!voucherChecking">Terapkan</span>
-                                    <span x-show="voucherChecking" style="display: none;">Cek...</span>
-                                </x-admin.button>
-                            </template>
-                            <template x-if="appliedVoucher">
-                                <x-admin.button type="button" x-on:click="removeVoucher()" variant="danger" size="md">
-                                    Hapus
-                                </x-admin.button>
-                            </template>
+                        </template>
+                        <template x-if="selectedTickets.length === 0">
+                            <div class="mt-3 p-4 border-2 border-dashed border-slate-200 dark:border-slate-700 rounded-2xl text-center">
+                                <p class="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase">Keranjang Kosong</p>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="h-px bg-slate-100 dark:bg-slate-700"></div>
+
+                <!-- Promo Code / Voucher Section -->
+                <div class="space-y-2">
+                    <label class="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider px-1">Kode Promo / Voucher (Opsional)</label>
+                    <div class="flex items-center gap-2">
+                        <div class="relative flex-1">
+                            <input type="text" x-model="voucherInput" x-bind:disabled="appliedVoucher !== null || voucherChecking"
+                                placeholder="CONTOH: PROMOHEMAT"
+                                class="w-full py-3 pl-11 pr-4 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs uppercase font-mono font-bold text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-indigo-500 outline-none disabled:opacity-60">
+                            <i data-lucide="ticket" class="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"></i>
                         </div>
+                        <template x-if="!appliedVoucher">
+                            <x-admin.button type="button" x-on:click="applyVoucher()" x-bind:disabled="voucherChecking || !voucherInput.trim()" variant="secondary" size="md">
+                                <span x-show="!voucherChecking">Terapkan</span>
+                                <span x-show="voucherChecking" style="display: none;">Cek...</span>
+                            </x-admin.button>
+                        </template>
                         <template x-if="appliedVoucher">
-                            <p class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold px-1 flex items-center gap-1">
-                                <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
-                                <span>Promo <strong><span x-text="appliedVoucher.code"></span></strong> aktif! Potongan Rp <span x-text="formatNumber(voucherDiscount)"></span></span>
-                            </p>
-                        </template>
-                        <template x-if="voucherError">
-                            <p class="text-xs text-rose-500 font-medium px-1" x-text="voucherError"></p>
+                            <x-admin.button type="button" x-on:click="removeVoucher()" variant="danger" size="md">
+                                Hapus
+                            </x-admin.button>
                         </template>
                     </div>
+                    <template x-if="appliedVoucher">
+                        <p class="text-xs text-emerald-600 dark:text-emerald-400 font-semibold px-1 flex items-center gap-1">
+                            <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+                            <span>Promo <strong><span x-text="appliedVoucher.code"></span></strong> aktif! Potongan Rp <span x-text="formatNumber(voucherDiscount)"></span></span>
+                        </p>
+                    </template>
+                    <template x-if="voucherError">
+                        <p class="text-xs text-rose-500 font-medium px-1" x-text="voucherError"></p>
+                    </template>
+                </div>
 
-                    <div class="h-px bg-slate-100 dark:bg-slate-700 mx-2"></div>
+                <div class="h-px bg-slate-100 dark:bg-slate-700"></div>
 
-                    <!-- Buyer Info Form -->
-                    <div class="space-y-4">
-                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Informasi Pembeli</p>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div class="space-y-1">
-                                <input type="text" x-model="buyerName" placeholder="Nama Lengkap" class="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
-                                @error('buyerName') <p class="text-xs text-rose-500 px-1">{{ $message }}</p> @enderror
-                            </div>
-                            <div class="space-y-1">
-                                <input type="email" x-model="buyerEmail" placeholder="Email Pembeli" class="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
-                                @error('buyerEmail') <p class="text-xs text-rose-500 px-1">{{ $message }}</p> @enderror
-                            </div>
-                            <div class="space-y-1">
-                                <input type="date" x-model="buyerBirthday" class="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
-                                @error('buyerBirthday') <p class="text-xs text-rose-500 px-1">{{ $message }}</p> @enderror
-                            </div>
-                            <div class="space-y-1">
-                                <select x-model="buyerGender" class="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
-                                    <option value="">Jenis Kelamin</option>
-                                    <option value="pria">Pria</option>
-                                    <option value="wanita">Wanita</option>
-                                </select>
-                                @error('buyerGender') <p class="text-xs text-rose-500 px-1">{{ $message }}</p> @enderror
-                            </div>
-                        </div>
+                <!-- Buyer Info Form -->
+                <div class="space-y-3">
+                    <div class="flex items-center justify-between px-1">
+                        <p class="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">Informasi Pembeli</p>
+                        <span class="text-[10px] text-slate-500 dark:text-slate-400 font-medium">* Wajib diisi</span>
                     </div>
-
-                    <!-- Extra Options -->
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div class="space-y-1">
-                            <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest px-1">Partner (Opsional)</label>
-                            <select x-model="partnerId" class="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 outline-none">
-                                <option value="">-- Pilih Partner --</option>
-                                @foreach($availablePartners as $partner)
-                                    <option value="{{ $partner->uid }}">{{ $partner->name }}</option>
-                                @endforeach
-                            </select>
-                            @error('partnerId') <p class="text-xs text-rose-500 px-1">{{ $message }}</p> @enderror
+                            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 px-1">Nama Lengkap <span class="text-rose-500 font-bold">*</span></label>
+                            <input type="text" x-model="buyerName" placeholder="Nama Lengkap" class="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-indigo-500 outline-none">
+                            @error('buyerName') <p class="text-xs text-rose-500 px-1">{{ $message }}</p> @enderror
                         </div>
-                        <div class="flex flex-col justify-end gap-2 pb-1 px-1">
-                            <div class="flex items-center gap-2 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                                <i data-lucide="badge-check" class="w-4 h-4"></i>
+                        <div class="space-y-1">
+                            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 px-1">Email Pembeli <span class="text-rose-500 font-bold">*</span></label>
+                            <input type="email" x-model="buyerEmail" placeholder="Email Pembeli" class="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:ring-2 focus:ring-indigo-500 outline-none">
+                            @error('buyerEmail') <p class="text-xs text-rose-500 px-1">{{ $message }}</p> @enderror
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 px-1">Tanggal Lahir <span class="text-slate-400 text-[10px] font-normal">(Opsional)</span></label>
+                            <input type="date" x-model="buyerBirthday" class="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none">
+                            @error('buyerBirthday') <p class="text-xs text-rose-500 px-1">{{ $message }}</p> @enderror
+                        </div>
+                        <div class="space-y-1">
+                            <label class="text-[11px] font-semibold text-slate-600 dark:text-slate-300 px-1">Jenis Kelamin <span class="text-slate-400 text-[10px] font-normal">(Opsional)</span></label>
+                            <select x-model="buyerGender" class="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none">
+                                <option value="">Jenis Kelamin</option>
+                                <option value="pria">Pria</option>
+                                <option value="wanita">Wanita</option>
+                            </select>
+                            @error('buyerGender') <p class="text-xs text-rose-500 px-1">{{ $message }}</p> @enderror
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Partner & Status Transaksi Cash -->
+                <div class="space-y-3">
+                    <div class="space-y-1">
+                        <label class="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider px-1">Partner (Opsional)</label>
+                        <select x-model="partnerId" class="w-full p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-medium text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-indigo-500 outline-none">
+                            <option value="">-- Pilih Partner --</option>
+                            @foreach($availablePartners as $partner)
+                                <option value="{{ $partner->uid }}">{{ $partner->name }}</option>
+                            @endforeach
+                        </select>
+                        @error('partnerId') <p class="text-xs text-rose-500 px-1">{{ $message }}</p> @enderror
+                    </div>
+
+                    <!-- Card Status Transaksi Cash & Check-in Langsung -->
+                    <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 space-y-2">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400 text-[11px] font-bold">
+                                <i data-lucide="badge-check" class="w-3.5 h-3.5 flex-shrink-0"></i>
                                 <span>Transaksi cash langsung dianggap lunas</span>
                             </div>
-                            <label class="flex items-center gap-2" :class="cashFee > 0 ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'">
-                                <input type="checkbox" x-model="isDirectEntry" :disabled="cashFee > 0" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 disabled:opacity-50">
-                                <span class="text-[11px] font-bold text-slate-600 dark:text-slate-400">Langsung Masuk</span>
+                            <template x-if="cashFee > 0">
+                                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-[10px] font-bold">
+                                    <i data-lucide="lock" class="w-3 h-3"></i>
+                                    Terkunci: Biaya Belum Disetujui
+                                </span>
+                            </template>
+                        </div>
+                        <div class="pt-1">
+                            <label class="inline-flex items-center gap-2" :class="cashFee > 0 ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'">
+                                <input type="checkbox" x-model="isDirectEntry" :disabled="cashFee > 0" class="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                <span class="text-xs font-bold text-slate-700 dark:text-slate-300">Langsung Masuk</span>
                             </label>
                             <template x-if="cashFee > 0">
-                                <p class="text-[10px] text-amber-600 dark:text-amber-400 font-semibold leading-tight">
-                                    * Opsi langsung masuk dinonaktifkan karena transaksi memiliki biaya layanan tunai yang belum disetujui Admin.
+                                <p class="mt-1 text-[11px] text-amber-600 dark:text-amber-400 font-medium leading-tight">
+                                    * Opsi langsung masuk dinonaktifkan karena biaya transaksi tunai belum disetujui Admin.
                                 </p>
                             </template>
                         </div>
                     </div>
                 </div>
 
-                <!-- STICKY FOOTER -->
-                <div class="pt-5 border-t border-slate-100 dark:border-slate-700 space-y-4">
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <div class="text-center p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
-                            <p class="text-[10px] font-bold text-slate-400 uppercase mb-1">Subtotal</p>
-                            <p class="text-xs font-black text-slate-800 dark:text-white" x-text="'Rp ' + formatNumber(subtotal)"></p>
+                <!-- SUMMARY & CHECKOUT -->
+                <div class="pt-3 border-t border-slate-100 dark:border-slate-700 space-y-4 pb-1">
+                    <!-- Ringkasan Biaya Bersih & Seimbang -->
+                    <div class="rounded-2xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-3 space-y-2 text-xs">
+                        <div class="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                            <span class="font-medium">Subtotal</span>
+                            <span class="font-bold text-slate-800 dark:text-white" x-text="'Rp ' + formatNumber(subtotal)"></span>
                         </div>
                         <template x-if="voucherDiscount > 0">
-                            <div class="text-center p-2 rounded-xl bg-rose-50/70 dark:bg-rose-900/20">
-                                <p class="text-[10px] font-bold text-rose-500 uppercase mb-1">Diskon Promo</p>
-                                <p class="text-xs font-black text-rose-600 dark:text-rose-400" x-text="'- Rp ' + formatNumber(voucherDiscount)"></p>
+                            <div class="flex items-center justify-between text-rose-600 dark:text-rose-400">
+                                <span class="font-medium" x-text="'Diskon Promo (' + (appliedVoucher?.code || '') + ')'"></span>
+                                <span class="font-bold" x-text="'- Rp ' + formatNumber(voucherDiscount)"></span>
                             </div>
                         </template>
-                        <div class="text-center p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
-                            <p class="text-[10px] font-bold text-slate-400 uppercase mb-1" x-text="'Pajak (' + taxPercent + '%)'"></p>
-                            <p class="text-xs font-black text-slate-800 dark:text-white" x-text="'Rp ' + formatNumber(tax)"></p>
+                        <div class="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                            <span class="font-medium" x-text="'Pajak (' + taxPercent + '%)'"></span>
+                            <span class="font-bold text-slate-800 dark:text-white" x-text="'Rp ' + formatNumber(tax)"></span>
                         </div>
-                        <div class="text-center p-2 rounded-xl bg-slate-50 dark:bg-slate-800/50">
-                            <p class="text-[10px] font-bold text-slate-400 uppercase mb-1">Layanan</p>
-                            <template x-if="cashFee > 0">
-                                <div>
-                                    <p class="text-xs font-black text-slate-800 dark:text-white" x-text="'Rp ' + formatNumber(cashFee)"></p>
-                                    <p class="text-[9px] text-slate-400" x-text="'(Rp ' + formatNumber(cashFeeFixed) + ' + ' + cashFeePercent + '%)'"></p>
-                                </div>
-                            </template>
-                            <template x-if="cashFee === 0">
-                                <p class="text-xs font-black text-emerald-600 uppercase italic">Free</p>
-                            </template>
+                        <div class="flex items-center justify-between text-slate-600 dark:text-slate-300">
+                            <span class="font-medium">Biaya Layanan (Tunai)</span>
+                            <div class="text-right">
+                                <template x-if="cashFee > 0">
+                                    <div>
+                                        <span class="font-bold text-slate-800 dark:text-white" x-text="'Rp ' + formatNumber(cashFee)"></span>
+                                        <span class="text-[10px] text-slate-400 font-normal ml-1" x-text="'(Rp ' + formatNumber(cashFeeFixed) + ' + ' + cashFeePercent + '%)'"></span>
+                                    </div>
+                                </template>
+                                <template x-if="cashFee === 0">
+                                    <span class="text-emerald-600 dark:text-emerald-400 font-extrabold uppercase text-[11px] tracking-wide">Free</span>
+                                </template>
+                            </div>
                         </div>
                     </div>
 
+                    <!-- Tombol Aksi Utama -->
                     <x-admin.button type="button" x-on:click="submitCheckout()" x-bind:disabled="submitting" variant="primary"
-                        class="w-full py-4 text-lg font-black tracking-widest shadow-xl shadow-indigo-100 dark:shadow-none">
+                        class="w-full py-4 text-base font-black tracking-widest shadow-xl shadow-indigo-100 dark:shadow-none">
                         <span x-show="!submitting" x-text="'BAYAR Rp ' + formatNumber(total)"></span>
                         <span x-show="submitting" style="display: none;" class="inline-flex items-center gap-2 uppercase">
                             <svg class="animate-spin h-5 w-5 text-white" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
@@ -468,9 +513,13 @@
                         </span>
                     </x-admin.button>
 
-                    <button type="button" x-on:click="resetForm(); close()" class="w-full text-center text-[10px] font-bold text-slate-400 hover:text-rose-500 transition-colors uppercase tracking-widest">
-                        Batalkan Transaksi
-                    </button>
+                    <!-- Tombol Batal Sekunder Terpisah -->
+                    <div class="pt-1">
+                        <button type="button" x-on:click="resetForm(); close()"
+                            class="w-full py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 transition-colors uppercase tracking-wider">
+                            Batalkan Transaksi
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

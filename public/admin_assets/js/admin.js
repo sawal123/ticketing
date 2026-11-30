@@ -3,29 +3,62 @@
  * Extracted from admin_template.html
  */
 
-document.addEventListener('livewire:navigated', function() {
-    // Theme initialization
-    initTheme();
+let lucideRenderScheduled = false;
 
-    // Lucide Icons initialization
-    if (typeof lucide !== 'undefined') {
-        lucide.createIcons();
+function scheduleLucideIcons() {
+    if (typeof lucide === 'undefined' || lucideRenderScheduled) {
+        return;
     }
 
-    // Sidebar overlay click listener
-    const overlay = document.getElementById('sidebarOverlay');
-    if (overlay) {
-        overlay.addEventListener('click', closeSidebar);
-    }
-});
-
-// Re-initialize icons after Livewire updates (e.g. tab switching, pagination)
-document.addEventListener('livewire:init', function() {
-    Livewire.hook('morph.updated', (el, component) => {
+    lucideRenderScheduled = true;
+    requestAnimationFrame(function() {
+        lucideRenderScheduled = false;
         if (typeof lucide !== 'undefined') {
             lucide.createIcons();
         }
     });
+}
+
+function bindLivewireLucideHooks() {
+    if (window.__gotikLucideHooksBound || typeof Livewire === 'undefined') {
+        return;
+    }
+
+    window.__gotikLucideHooksBound = true;
+
+    Livewire.hook('morph.updated', function() {
+        scheduleLucideIcons();
+    });
+
+    Livewire.hook('morph.added', function() {
+        scheduleLucideIcons();
+    });
+}
+
+function initAdminShell() {
+    initTheme();
+    bindLivewireLucideHooks();
+    scheduleLucideIcons();
+
+    const overlay = document.getElementById('sidebarOverlay');
+    if (overlay) {
+        overlay.removeEventListener('click', closeSidebar);
+        overlay.addEventListener('click', closeSidebar);
+    }
+}
+
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAdminShell);
+} else {
+    initAdminShell();
+}
+
+document.addEventListener('livewire:navigated', initAdminShell);
+document.addEventListener('livewire:init', bindLivewireLucideHooks);
+
+window.addEventListener('open-modal', function() {
+    scheduleLucideIcons();
+    setTimeout(scheduleLucideIcons, 40);
 });
 
 // Profile dropdown click outside listener
