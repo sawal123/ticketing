@@ -450,6 +450,8 @@ class PartnerReferralCommissionTest extends TestCase
             $table->string('status')->default('active');
             $table->string('konfirmasi')->default('1');
             $table->integer('fee')->default(0);
+            $table->unsignedBigInteger('cash_fee_fixed')->default(0);
+            $table->decimal('cash_fee_percent', 5, 2)->default(0);
             $table->integer('pajak')->default(0);
             $table->text('deskripsi')->nullable();
             $table->string('registration_mode')->default('ticketing');
@@ -487,6 +489,10 @@ class PartnerReferralCommissionTest extends TestCase
             $table->text('alamat');
             $table->string('city');
             $table->string('status')->default('active');
+            $table->string('access_token', 64)->nullable()->unique();
+            $table->string('bank_name', 100)->nullable();
+            $table->string('bank_account_number', 50)->nullable();
+            $table->string('bank_account_name', 150)->nullable();
             $table->string('discount_type', 20)->nullable();
             $table->unsignedInteger('discount_value')->nullable();
             $table->unsignedInteger('discount_max')->nullable();
@@ -507,6 +513,10 @@ class PartnerReferralCommissionTest extends TestCase
             $table->string('partner_commission_type', 20)->nullable();
             $table->unsignedInteger('partner_commission_value')->nullable();
             $table->unsignedInteger('partner_commission_amount')->default(0);
+            $table->boolean('partner_commission_settled')->default(false);
+            $table->timestamp('partner_commission_settled_at')->nullable();
+            $table->string('partner_commission_settled_by', 100)->nullable();
+            $table->string('partner_payout_reference', 150)->nullable();
             $table->string('invoice')->nullable()->unique();
             $table->string('ticket_holder_name')->nullable();
             $table->string('ticket_recipient_email')->nullable();
@@ -519,6 +529,10 @@ class PartnerReferralCommissionTest extends TestCase
             $table->text('link')->nullable();
             $table->string('payment_type')->nullable();
             $table->integer('internet_fee')->default(0);
+            $table->unsignedBigInteger('cash_fee_amount')->default(0);
+            $table->boolean('cash_fee_settled')->default(false);
+            $table->timestamp('cash_scan_allowed_at')->nullable();
+            $table->string('cash_scan_allowed_by')->nullable();
             $table->integer('pajak')->default(0);
             $table->integer('pajak_persen')->default(0);
             $table->timestamp('expires_at')->nullable();

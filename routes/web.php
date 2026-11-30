@@ -22,6 +22,7 @@ use App\Http\Controllers\Dashboard\TransaksiController;
 use App\Http\Controllers\DashboardAgreementFileController;
 use App\Http\Controllers\landingController;
 use App\Http\Controllers\MarketingGuideController;
+use App\Http\Controllers\PartnerPortalController;
 use App\Http\Controllers\PenarikanTransferProofController;
 use App\Http\Controllers\Penyewa\AddController as PenyewaAddController;
 use App\Http\Controllers\Penyewa\Auth\LoginController;
@@ -97,6 +98,10 @@ Route::get('/guide/{token}', [MarketingGuideController::class, 'show'])
     ->middleware('throttle:30,1')
     ->where('token', '[A-Za-z0-9_-]{43}')
     ->name('marketing-guide.show');
+
+Route::get('/partner/portal/{token}', [PartnerPortalController::class, 'show'])
+    ->middleware('throttle:60,1')
+    ->name('partner.portal');
 
 Route::get('/register', Register::class)->name('register');
 // Route::post('/registerUser', [UserRegisterController::class, 'create'])->name('register-user');

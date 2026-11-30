@@ -40,6 +40,10 @@
             <div class="text-2xl font-bold text-emerald-600 dark:text-emerald-400">
                 Rp {{ number_format($totalPartnerCommission, 0, ',', '.') }}
             </div>
+            <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
+                <span>Lunas: <strong class="text-emerald-600">Rp {{ number_format($totalCommissionPaid, 0, ',', '.') }}</strong></span>
+                <span>Pending: <strong class="text-amber-500">Rp {{ number_format($totalCommissionUnpaid, 0, ',', '.') }}</strong></span>
+            </div>
         </x-admin.card>
     </div>
 
@@ -84,6 +88,17 @@
                             @elseif (! $referralUrl)
                                 <span class="text-[10px] text-slate-400">Pilih event untuk link langsung</span>
                             @endif
+
+                            @if ($partner->portalUrl())
+                                <div x-data="{ copiedPortal: false }" class="mt-1">
+                                    <button type="button"
+                                        x-on:click="navigator.clipboard.writeText('{{ $partner->portalUrl() }}'); copiedPortal = true; setTimeout(() => copiedPortal = false, 2000)"
+                                        class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 hover:underline w-fit cursor-pointer">
+                                        <i data-lucide="external-link" class="w-3 h-3"></i>
+                                        <span x-text="copiedPortal ? 'Portal Tersalin!' : 'Salin Link Portal'">Salin Link Portal</span>
+                                    </button>
+                                </div>
+                            @endif
                         </div>
                     </td>
                     <td class="px-5 py-4">
@@ -117,6 +132,9 @@
                         </div>
                         <div class="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
                             Komisi: Rp {{ number_format($stats['total_commission'], 0, ',', '.') }}
+                        </div>
+                        <div class="text-[10px] text-slate-500 mt-0.5">
+                            Lunas: <span class="text-emerald-600 font-semibold">Rp {{ number_format($stats['paid_commission'] ?? 0, 0, ',', '.') }}</span> • Pending: <span class="text-amber-500 font-semibold">Rp {{ number_format($stats['unpaid_commission'] ?? 0, 0, ',', '.') }}</span>
                         </div>
                     </td>
                     <td class="px-5 py-4 whitespace-nowrap">
@@ -294,6 +312,27 @@
                 </div>
             </div>
 
+            <!-- Rekening Pencairan Komisi (Payout) -->
+            <div class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 p-4 space-y-3">
+                <div>
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                        Rekening Bank Pencairan Komisi (Opsional)
+                    </div>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                        Informasi rekening tujuan transfer komisi partner/afiliasi.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <x-admin.input label="Nama Bank" wire:model="bank_name" placeholder="BCA / Mandiri / BRI..."
+                        error="{{ $errors->first('bank_name') }}" />
+                    <x-admin.input label="Nomor Rekening" wire:model="bank_account_number" placeholder="1234567890"
+                        error="{{ $errors->first('bank_account_number') }}" />
+                    <x-admin.input label="Atas Nama" wire:model="bank_account_name" placeholder="Nama Pemilik Rekening"
+                        error="{{ $errors->first('bank_account_name') }}" />
+                </div>
+            </div>
+
             <div class="flex justify-end gap-3 pt-4">
                 <x-admin.button type="button" variant="secondary" x-on:click="show = false">
                     Close
@@ -313,51 +352,146 @@
 
     <!-- Partner Transactions & Commission Modal -->
     <x-admin.modal name="partner-transactions-modal"
-        title="Rekap Transaksi Partner: {{ $selectedPartnerName }}" icon="receipt" maxWidth="2xl">
+        title="Rekap Komisi & Payout Partner: {{ $selectedPartnerName }}" icon="receipt" maxWidth="4xl">
         <div class="space-y-4">
-            <div class="flex items-center justify-between text-xs bg-slate-50 dark:bg-slate-800/70 px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700">
-                <span class="text-slate-500">Kode Referensi: <strong class="font-mono text-indigo-600 dark:text-indigo-400">{{ $selectedPartnerReferensi }}</strong></span>
-                <span class="font-bold text-emerald-600 dark:text-emerald-400">
-                    Total Komisi: Rp {{ number_format(collect($partnerTransactions)->sum('partner_commission_amount'), 0, ',', '.') }}
-                </span>
+            <!-- Header Ringkasan Partner & Payout -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div class="bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-500">Kode Referensi:</span>
+                        <strong class="font-mono text-indigo-600 dark:text-indigo-400">{{ $selectedPartnerReferensi }}</strong>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-500">Rekening Tujuan Payout:</span>
+                        <strong class="text-slate-800 dark:text-slate-200">
+                            {{ ($selectedPartnerBankInfo['bank'] ?? '-') !== '-' ? ($selectedPartnerBankInfo['bank'] . ' - ' . $selectedPartnerBankInfo['account_number'] . ' a.n ' . $selectedPartnerBankInfo['account_name']) : 'Belum diisi' }}
+                        </strong>
+                    </div>
+                    @if (!empty($selectedPartnerBankInfo['portal_url']))
+                        <div class="pt-1 flex items-center justify-between border-t border-slate-200 dark:border-slate-700">
+                            <span class="text-slate-500">Portal Mandiri Partner:</span>
+                            <a href="{{ $selectedPartnerBankInfo['portal_url'] }}" target="_blank"
+                                class="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
+                                <span>Buka Portal</span>
+                                <i data-lucide="external-link" class="w-3 h-3"></i>
+                            </a>
+                        </div>
+                    @endif
+                </div>
+
+                <div class="bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                    <div class="flex items-center justify-between font-bold">
+                        <span class="text-slate-600 dark:text-slate-300">Total Seluruh Komisi:</span>
+                        <span class="text-indigo-600 dark:text-indigo-400 text-sm">
+                            Rp {{ number_format(collect($partnerTransactions)->sum('partner_commission_amount'), 0, ',', '.') }}
+                        </span>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-emerald-600 dark:text-emerald-400 font-medium">Sudah Ditransfer (Lunas):</span>
+                        <span class="font-bold text-emerald-600">
+                            Rp {{ number_format(collect($partnerTransactions)->where('partner_commission_settled', true)->sum('partner_commission_amount'), 0, ',', '.') }}
+                        </span>
+                    </div>
+                    <div class="flex items-center justify-between text-xs">
+                        <span class="text-amber-600 dark:text-amber-400 font-medium">Menunggu Pembayaran:</span>
+                        <span class="font-bold text-amber-600">
+                            Rp {{ number_format(collect($partnerTransactions)->where('partner_commission_settled', false)->sum('partner_commission_amount'), 0, ',', '.') }}
+                        </span>
+                    </div>
+
+                    @php
+                        $unpaidCount = collect($partnerTransactions)->where('partner_commission_settled', false)->where('partner_commission_amount', '>', 0)->count();
+                    @endphp
+                    @if ($unpaidCount > 0 && $selectedPartnerId)
+                        <div class="pt-1 flex justify-end">
+                            <button type="button"
+                                wire:click="markAllCommissionsPaid({{ $selectedPartnerId }})"
+                                wire:loading.attr="disabled"
+                                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition">
+                                <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
+                                <span>Tandai Semua Lunas ({{ $unpaidCount }})</span>
+                            </button>
+                        </div>
+                    @endif
+                </div>
             </div>
 
-            <div class="overflow-x-auto max-h-[60vh]">
+            <!-- Tabel Transaksi & Pelacakan Komisi -->
+            <div class="overflow-x-auto max-h-[50vh] border border-slate-200 dark:border-slate-700 rounded-xl">
                 <table class="w-full text-xs text-left">
-                    <thead class="text-[10px] uppercase tracking-wider text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                    <thead class="text-[10px] uppercase tracking-wider text-slate-400 bg-slate-50 dark:bg-slate-800/80 sticky top-0 border-b border-slate-200 dark:border-slate-700">
                         <tr>
-                            <th class="py-2 pr-3">Invoice</th>
-                            <th class="py-2 pr-3">Pembeli</th>
-                            <th class="py-2 pr-3 text-center">Tiket</th>
-                            <th class="py-2 pr-3 text-right">Total</th>
-                            <th class="py-2 text-right">Komisi</th>
+                            <th class="py-2.5 px-3">Invoice & Tanggal</th>
+                            <th class="py-2.5 px-3">Pembeli</th>
+                            <th class="py-2.5 px-3 text-center">Tiket</th>
+                            <th class="py-2.5 px-3 text-right">Omzet</th>
+                            <th class="py-2.5 px-3 text-right">Komisi</th>
+                            <th class="py-2.5 px-3 text-center">Status Payout</th>
+                            <th class="py-2.5 px-3 text-right">Aksi</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50">
                         @forelse ($partnerTransactions as $trx)
-                            <tr>
-                                <td class="py-2.5 pr-3">
+                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition">
+                                <td class="py-2.5 px-3">
                                     <div class="font-mono font-bold text-slate-700 dark:text-slate-200">{{ $trx['invoice'] }}</div>
                                     <div class="text-[10px] text-slate-400">{{ $trx['paid_at'] }}</div>
                                 </td>
-                                <td class="py-2.5 pr-3">
+                                <td class="py-2.5 px-3">
                                     <div class="font-semibold text-slate-800 dark:text-slate-200">{{ $trx['buyer_name'] }}</div>
                                     <div class="text-[10px] text-slate-400">{{ $trx['buyer_email'] }}</div>
                                 </td>
-                                <td class="py-2.5 pr-3 text-center font-bold">{{ $trx['qty'] }}</td>
-                                <td class="py-2.5 pr-3 text-right">
+                                <td class="py-2.5 px-3 text-center font-bold">{{ $trx['qty'] }}</td>
+                                <td class="py-2.5 px-3 text-right">
                                     <div class="font-semibold">Rp {{ number_format($trx['gross_amount'], 0, ',', '.') }}</div>
                                     @if ($trx['partner_discount_amount'] > 0)
                                         <div class="text-[10px] text-amber-600">Diskon -Rp {{ number_format($trx['partner_discount_amount'], 0, ',', '.') }}</div>
                                     @endif
                                 </td>
-                                <td class="py-2.5 text-right font-bold text-emerald-600 dark:text-emerald-400">
+                                <td class="py-2.5 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
                                     Rp {{ number_format($trx['partner_commission_amount'], 0, ',', '.') }}
+                                </td>
+                                <td class="py-2.5 px-3 text-center">
+                                    @if ($trx['partner_commission_settled'])
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                                            <i data-lucide="check" class="w-3 h-3"></i>
+                                            <span>Lunas</span>
+                                        </span>
+                                        @if (!empty($trx['partner_commission_settled_at']))
+                                            <div class="text-[9px] text-slate-400 mt-0.5">{{ $trx['partner_commission_settled_at'] }}</div>
+                                        @endif
+                                    @else
+                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                                            <i data-lucide="clock" class="w-3 h-3"></i>
+                                            <span>Pending</span>
+                                        </span>
+                                    @endif
+                                </td>
+                                <td class="py-2.5 px-3 text-right">
+                                    @if ($trx['partner_commission_amount'] > 0)
+                                        @if (! $trx['partner_commission_settled'])
+                                            <button type="button"
+                                                wire:click="markCommissionPaid('{{ $trx['cart_uid'] }}')"
+                                                class="px-2 py-1 rounded bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold transition"
+                                                title="Tandai Sudah Ditransfer">
+                                                Tandai Lunas
+                                            </button>
+                                        @else
+                                            <button type="button"
+                                                wire:click="markCommissionUnpaid('{{ $trx['cart_uid'] }}')"
+                                                class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 text-[10px] transition"
+                                                title="Batalkan Status Lunas">
+                                                Batal Lunas
+                                            </button>
+                                        @endif
+                                    @else
+                                        <span class="text-slate-400 text-[11px]">-</span>
+                                    @endif
                                 </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="py-8 text-center text-slate-400">Belum ada transaksi sukses dari partner ini.</td>
+                                <td colspan="7" class="py-8 text-center text-slate-400">Belum ada transaksi sukses dari partner ini.</td>
                             </tr>
                         @endforelse
                     </tbody>

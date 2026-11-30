@@ -50,6 +50,13 @@ class PartnerIndex extends Component
 
     public $commission_value;
 
+    // Bank payout properties
+    public $bank_name = '';
+
+    public $bank_account_number = '';
+
+    public $bank_account_name = '';
+
     // Stats
     public $totalPartners = 0;
 
@@ -59,12 +66,20 @@ class PartnerIndex extends Component
 
     public $totalPartnerCommission = 0;
 
+    public $totalCommissionPaid = 0;
+
+    public $totalCommissionUnpaid = 0;
+
     public $isEditMode = false;
 
     // Transactions modal
+    public $selectedPartnerId = null;
+
     public $selectedPartnerName = '';
 
     public $selectedPartnerReferensi = '';
+
+    public $selectedPartnerBankInfo = null;
 
     public $partnerTransactions = [];
 
@@ -80,6 +95,9 @@ class PartnerIndex extends Component
         'allow_promo_tickets' => 'nullable|boolean',
         'commission_type' => 'nullable|in:,rupiah,persen',
         'commission_value' => 'nullable|integer|min:0',
+        'bank_name' => 'nullable|string|max:100',
+        'bank_account_number' => 'nullable|string|max:50',
+        'bank_account_name' => 'nullable|string|max:150',
     ];
 
     public function resetForm()
@@ -99,6 +117,9 @@ class PartnerIndex extends Component
             'allow_promo_tickets',
             'commission_type',
             'commission_value',
+            'bank_name',
+            'bank_account_number',
+            'bank_account_name',
             'isEditMode',
         ]);
         $this->status = 'active';
@@ -136,6 +157,9 @@ class PartnerIndex extends Component
         $this->allow_promo_tickets = (bool) ($partner->allow_promo_tickets ?? false);
         $this->commission_type = (string) ($partner->commission_type ?? '');
         $this->commission_value = $partner->commission_value;
+        $this->bank_name = (string) ($partner->bank_name ?? '');
+        $this->bank_account_number = (string) ($partner->bank_account_number ?? '');
+        $this->bank_account_name = (string) ($partner->bank_account_name ?? '');
 
         $this->dispatch('open-modal', name: 'partner-modal');
     }
@@ -187,6 +211,9 @@ class PartnerIndex extends Component
             'hp' => $this->hp,
             'status' => $this->status,
             'event_uid' => $this->selected_event_uid ?: null,
+            'bank_name' => filled($this->bank_name) ? trim($this->bank_name) : null,
+            'bank_account_number' => filled($this->bank_account_number) ? trim($this->bank_account_number) : null,
+            'bank_account_name' => filled($this->bank_account_name) ? trim($this->bank_account_name) : null,
         ];
 
         if (Schema::hasColumn('partners', 'discount_type')) {
@@ -218,8 +245,15 @@ class PartnerIndex extends Component
     public function openTransactionsModal($id)
     {
         $partner = $this->ownedPartnerQuery($id)->firstOrFail();
+        $this->selectedPartnerId = $partner->id;
         $this->selectedPartnerName = $partner->name;
         $this->selectedPartnerReferensi = $partner->referensi;
+        $this->selectedPartnerBankInfo = [
+            'bank' => $partner->bank_name ?: '-',
+            'account_number' => $partner->bank_account_number ?: '-',
+            'account_name' => $partner->bank_account_name ?: '-',
+            'portal_url' => $partner->portalUrl(),
+        ];
 
         if (! Schema::hasColumn('carts', 'partner_uid')) {
             $this->partnerTransactions = [];
@@ -237,6 +271,7 @@ class PartnerIndex extends Component
             ->limit(100)
             ->get()
             ->map(fn (Cart $cart) => [
+                'cart_uid' => $cart->uid,
                 'invoice' => $cart->invoice ?? '-',
                 'event_name' => $cart->event->event ?? '-',
                 'buyer_name' => $cart->buyerName() ?: ($cart->users->name ?? 'Guest'),
@@ -245,11 +280,88 @@ class PartnerIndex extends Component
                 'gross_amount' => (int) ($cart->gross_amount ?? 0),
                 'partner_discount_amount' => (int) ($cart->partner_discount_amount ?? 0),
                 'partner_commission_amount' => (int) ($cart->partner_commission_amount ?? 0),
+                'partner_commission_settled' => (bool) ($cart->partner_commission_settled ?? false),
+                'partner_commission_settled_at' => $cart->partner_commission_settled_at ? $cart->partner_commission_settled_at->format('d M Y, H:i') : null,
+                'partner_payout_reference' => $cart->partner_payout_reference,
                 'paid_at' => $cart->paid_at ? $cart->paid_at->format('d M Y, H:i') : ($cart->created_at?->format('d M Y, H:i') ?? '-'),
             ])
             ->all();
 
         $this->dispatch('open-modal', name: 'partner-transactions-modal');
+    }
+
+    public function markCommissionPaid(string $cartUid, ?string $reference = null)
+    {
+        if (! $this->selectedPartnerId) {
+            return;
+        }
+
+        $partner = $this->ownedPartnerQuery($this->selectedPartnerId)->firstOrFail();
+        $cart = Cart::where('uid', $cartUid)
+            ->where('partner_uid', $partner->uid)
+            ->firstOrFail();
+
+        $cart->update([
+            'partner_commission_settled' => true,
+            'partner_commission_settled_at' => now(),
+            'partner_commission_settled_by' => auth()->user()->uid,
+            'partner_payout_reference' => filled($reference) ? trim($reference) : ($cart->partner_payout_reference ?? null),
+        ]);
+
+        $this->openTransactionsModal($partner->id);
+        session()->flash('success', 'Komisi transaksi berhasil ditandai Lunas / Ditransfer.');
+    }
+
+    public function markAllCommissionsPaid(int $partnerId, ?string $reference = null)
+    {
+        $partner = $this->ownedPartnerQuery($partnerId)->firstOrFail();
+
+        $query = Cart::where('partner_uid', $partner->uid)
+            ->where('status', Cart::STATUS_SUCCESS)
+            ->where('partner_commission_amount', '>', 0)
+            ->where(function ($q) {
+                $q->where('partner_commission_settled', false)
+                    ->orWhereNull('partner_commission_settled');
+            });
+
+        $count = $query->count();
+        if ($count === 0) {
+            session()->flash('error', 'Tidak ada komisi yang menunggu pembayaran.');
+
+            return;
+        }
+
+        $query->update([
+            'partner_commission_settled' => true,
+            'partner_commission_settled_at' => now(),
+            'partner_commission_settled_by' => auth()->user()->uid,
+            'partner_payout_reference' => filled($reference) ? trim($reference) : null,
+        ]);
+
+        $this->openTransactionsModal($partner->id);
+        session()->flash('success', "Sebanyak {$count} komisi transaksi berhasil ditandai Lunas.");
+    }
+
+    public function markCommissionUnpaid(string $cartUid)
+    {
+        if (! $this->selectedPartnerId) {
+            return;
+        }
+
+        $partner = $this->ownedPartnerQuery($this->selectedPartnerId)->firstOrFail();
+        $cart = Cart::where('uid', $cartUid)
+            ->where('partner_uid', $partner->uid)
+            ->firstOrFail();
+
+        $cart->update([
+            'partner_commission_settled' => false,
+            'partner_commission_settled_at' => null,
+            'partner_commission_settled_by' => null,
+            'partner_payout_reference' => null,
+        ]);
+
+        $this->openTransactionsModal($partner->id);
+        session()->flash('success', 'Status komisi transaksi dikembalikan ke Belum Dibayar.');
     }
 
     public function toggleStatus($id)
@@ -317,10 +429,16 @@ class PartnerIndex extends Component
             $allOwnedPartnerUids = (clone $statsQuery)->pluck('uid')->all();
 
             if ($allOwnedPartnerUids !== []) {
-                $this->totalPartnerCommission = (int) Cart::query()
+                $commissionQuery = Cart::query()
                     ->whereIn('partner_uid', $allOwnedPartnerUids)
-                    ->where('status', Cart::STATUS_SUCCESS)
-                    ->sum('partner_commission_amount');
+                    ->where('status', Cart::STATUS_SUCCESS);
+
+                $this->totalPartnerCommission = (int) (clone $commissionQuery)->sum('partner_commission_amount');
+                $this->totalCommissionPaid = (int) (clone $commissionQuery)->where('partner_commission_settled', true)->sum('partner_commission_amount');
+                $this->totalCommissionUnpaid = (int) (clone $commissionQuery)->where(function ($q) {
+                    $q->where('partner_commission_settled', false)
+                        ->orWhereNull('partner_commission_settled');
+                })->sum('partner_commission_amount');
             }
 
             $pagePartnerUids = $partners->getCollection()->pluck('uid')->filter()->values()->all();
@@ -343,6 +461,8 @@ class PartnerIndex extends Component
                         DB::raw('COALESCE(SUM(carts.gross_amount), 0) as total_omzet'),
                         DB::raw('COALESCE(SUM(carts.partner_discount_amount), 0) as total_discount'),
                         DB::raw('COALESCE(SUM(carts.partner_commission_amount), 0) as total_commission'),
+                        DB::raw('COALESCE(SUM(CASE WHEN carts.partner_commission_settled = 1 THEN carts.partner_commission_amount ELSE 0 END), 0) as paid_commission'),
+                        DB::raw('COALESCE(SUM(CASE WHEN carts.partner_commission_settled = 0 OR carts.partner_commission_settled IS NULL THEN carts.partner_commission_amount ELSE 0 END), 0) as unpaid_commission'),
                     ])
                     ->get();
 
@@ -353,6 +473,8 @@ class PartnerIndex extends Component
                         'total_omzet' => (int) $row->total_omzet,
                         'total_discount' => (int) $row->total_discount,
                         'total_commission' => (int) $row->total_commission,
+                        'paid_commission' => (int) $row->paid_commission,
+                        'unpaid_commission' => (int) $row->unpaid_commission,
                     ];
                 }
             }
