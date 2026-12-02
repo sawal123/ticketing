@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Dashboard\EventTransactionPdfController;
 use App\Http\Middleware\GlobalDataMiddleware;
 use App\Http\Middleware\LogActivityMiddleware;
 use App\Livewire\Admin\EventDetail as AdminEventDetail;
@@ -21,6 +22,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use ReflectionClass;
 use Tests\TestCase;
 
 class GuestTransactionAdminPenyewaVisibilityTest extends TestCase
@@ -162,7 +164,11 @@ class GuestTransactionAdminPenyewaVisibilityTest extends TestCase
             $table->string('invoice')->nullable();
             $table->string('status');
             $table->string('payment_type')->nullable();
+            $table->unsignedBigInteger('gross_amount')->default(0);
             $table->unsignedBigInteger('internet_fee')->default(0);
+            $table->unsignedBigInteger('cash_fee_amount')->default(0);
+            $table->boolean('cash_fee_settled')->default(false);
+            $table->timestamp('cash_scan_allowed_at')->nullable();
             $table->unsignedBigInteger('pajak')->default(0);
             $table->unsignedInteger('pajak_persen')->default(0);
             $table->string('konfirmasi')->nullable();
@@ -408,5 +414,263 @@ class GuestTransactionAdminPenyewaVisibilityTest extends TestCase
         $html = $component->html();
         $this->assertStringContainsString('Index Guest User', $html);
         $this->assertStringContainsString('indexguest@gotik.test', $html);
+    }
+
+    public function test_transaction_tab_separates_online_and_cash_omzet_and_respects_payment_filters(): void
+    {
+        $penyewa = $this->makeUser(['role' => 'penyewa', 'name' => 'EO Omzet', 'email' => 'eo-omzet@gotik.test']);
+        $registeredBuyer = $this->makeUser(['role' => 'user', 'name' => 'Member Online', 'email' => 'member@gotik.test']);
+        $event = $this->makeEvent(['user_uid' => $penyewa->uid]);
+
+        // 1. Registered Online Transaction: Rp 100.000
+        $userCart = Cart::create([
+            'uid' => 'cart-online-user',
+            'user_uid' => $registeredBuyer->uid,
+            'event_uid' => $event->uid,
+            'invoice' => 'INV-ONLINE-USER',
+            'status' => Cart::STATUS_SUCCESS,
+            'payment_type' => 'bank_transfer',
+            'gross_amount' => 104000,
+            'internet_fee' => 4000,
+            'pajak' => 0,
+            'is_guest' => false,
+        ]);
+        HargaCart::create([
+            'uid' => $userCart->uid,
+            'kategori_harga' => 'Reguler',
+            'harga_ticket' => 100000,
+            'quantity' => 1,
+            'disc' => 0,
+        ]);
+
+        // 2. Guest Online Transaction (user_uid = null, payment_type = null): Rp 150.000
+        $guestCart = Cart::create([
+            'uid' => 'cart-online-guest',
+            'user_uid' => null,
+            'event_uid' => $event->uid,
+            'invoice' => 'INV-ONLINE-GUEST',
+            'status' => Cart::STATUS_SUCCESS,
+            'payment_type' => null,
+            'gross_amount' => 150000,
+            'internet_fee' => 0,
+            'pajak' => 0,
+            'ticket_holder_name' => 'Rina Guest Runner',
+            'ticket_recipient_email' => 'rina@guest.test',
+            'is_guest' => true,
+        ]);
+        HargaCart::create([
+            'uid' => $guestCart->uid,
+            'kategori_harga' => 'Size L',
+            'harga_ticket' => 75000,
+            'quantity' => 2,
+            'disc' => 0,
+        ]);
+
+        // 3. Cash POS Transaction: Rp 80.000
+        $cashCart = Cart::create([
+            'uid' => 'cart-pos-cash',
+            'user_uid' => $penyewa->uid,
+            'event_uid' => $event->uid,
+            'invoice' => 'CASH-POS-001',
+            'status' => Cart::STATUS_SUCCESS,
+            'payment_type' => 'cash',
+            'gross_amount' => 81000,
+            'internet_fee' => 1000,
+            'cash_fee_amount' => 1000,
+            'pajak' => 0,
+            'is_guest' => false,
+        ]);
+        HargaCart::create([
+            'uid' => $cashCart->uid,
+            'kategori_harga' => 'OTS',
+            'harga_ticket' => 80000,
+            'quantity' => 1,
+            'disc' => 0,
+        ]);
+        Cash::create([
+            'uid' => $cashCart->uid,
+            'uid_user' => $penyewa->uid,
+            'uid_event' => $event->uid,
+            'name' => 'Andi Tunai',
+            'email' => 'andi@cash.test',
+        ]);
+
+        $component = Livewire::actingAs($penyewa)
+            ->test(DashboardEventDetail::class, ['uid' => $event->uid])
+            ->set('activeTab', 'transaksi')
+            ->assertSee('Total Omzet')
+            ->assertSee('Omzet Online')
+            ->assertSee('Omzet Cash')
+            ->assertSee('330.000')
+            ->assertSee('250.000')
+            ->assertSee('80.000');
+
+        $metricsAll = $component->viewData('metrics');
+        $this->assertSame(330000, $metricsAll['total_revenue']);
+        $this->assertSame(250000, $metricsAll['online_revenue']);
+        $this->assertSame(80000, $metricsAll['cash_revenue']);
+
+        // Filter Non-Tunai (Online) keeps guest cart with null payment_type
+        $component->set('filterPayment', 'non-cash');
+        $metricsOnline = $component->viewData('metrics');
+        $this->assertSame(250000, $metricsOnline['total_revenue']);
+        $this->assertSame(250000, $metricsOnline['online_revenue']);
+        $this->assertSame(0, $metricsOnline['cash_revenue']);
+
+        // Filter Tunai (Cash)
+        $component->set('filterPayment', 'cash');
+        $metricsCash = $component->viewData('metrics');
+        $this->assertSame(80000, $metricsCash['total_revenue']);
+        $this->assertSame(0, $metricsCash['online_revenue']);
+        $this->assertSame(80000, $metricsCash['cash_revenue']);
+    }
+
+    public function test_export_pdf_and_excel_include_guest_transactions_and_match_dashboard_omzet_totals(): void
+    {
+        $penyewa = $this->makeUser(['role' => 'penyewa', 'name' => 'Fun Run 2026', 'email' => 'funrun@gotik.test']);
+        $member = $this->makeUser(['role' => 'user', 'name' => 'Member Satu', 'email' => 'member1@gotik.test']);
+        $event = $this->makeEvent(['user_uid' => $penyewa->uid, 'event' => 'Fun Run 2026']);
+
+        // Registered user online: Rp 120.000
+        $memberCart = Cart::create([
+            'uid' => 'cart-exp-member',
+            'user_uid' => $member->uid,
+            'event_uid' => $event->uid,
+            'invoice' => 'INV-EXP-MEMBER',
+            'status' => Cart::STATUS_SUCCESS,
+            'payment_type' => 'qris',
+            'gross_amount' => 120000,
+            'internet_fee' => 0,
+            'pajak' => 0,
+            'is_guest' => false,
+        ]);
+        HargaCart::create([
+            'uid' => $memberCart->uid,
+            'kategori_harga' => '5K Early Bird',
+            'harga_ticket' => 120000,
+            'quantity' => 1,
+            'disc' => 0,
+        ]);
+
+        // Guest online (user_uid = null): Rp 300.000 after Rp 20.000 discount
+        $guestCart = Cart::create([
+            'uid' => 'cart-exp-guest',
+            'user_uid' => null,
+            'event_uid' => $event->uid,
+            'invoice' => 'INV-EXP-GUEST',
+            'status' => Cart::STATUS_SUCCESS,
+            'payment_type' => 'qris',
+            'gross_amount' => 300000,
+            'internet_fee' => 0,
+            'pajak' => 0,
+            'ticket_holder_name' => 'Dimas Guest Pelari',
+            'ticket_recipient_email' => 'dimas@guest.test',
+            'is_guest' => true,
+        ]);
+        HargaCart::create([
+            'uid' => $guestCart->uid,
+            'kategori_harga' => '10K Reguler',
+            'harga_ticket' => 160000,
+            'quantity' => 2,
+            'disc' => 20000,
+        ]);
+
+        // Cash POS: Rp 90.000
+        $cashCart = Cart::create([
+            'uid' => 'cart-exp-cash',
+            'user_uid' => $penyewa->uid,
+            'event_uid' => $event->uid,
+            'invoice' => 'CASH-EXP-001',
+            'status' => Cart::STATUS_SUCCESS,
+            'payment_type' => 'cash',
+            'gross_amount' => 90000,
+            'internet_fee' => 0,
+            'pajak' => 0,
+            'is_guest' => false,
+        ]);
+        HargaCart::create([
+            'uid' => $cashCart->uid,
+            'kategori_harga' => '5K On The Spot',
+            'harga_ticket' => 90000,
+            'quantity' => 1,
+            'disc' => 0,
+        ]);
+        Cash::create([
+            'uid' => $cashCart->uid,
+            'uid_user' => $penyewa->uid,
+            'uid_event' => $event->uid,
+            'name' => 'Pembeli Loket',
+            'email' => 'loket@cash.test',
+        ]);
+
+        $dashboardMetrics = Livewire::actingAs($penyewa)
+            ->test(DashboardEventDetail::class, ['uid' => $event->uid])
+            ->set('activeTab', 'transaksi')
+            ->viewData('metrics');
+
+        // Dashboard metrics: Online = 120k + 300k = 420k, Cash = 90k, Total = 510k
+        $this->assertSame(420000, $dashboardMetrics['online_revenue']);
+        $this->assertSame(90000, $dashboardMetrics['cash_revenue']);
+        $this->assertSame(510000, $dashboardMetrics['total_revenue']);
+
+        // PDF export query & totals must include Guest transaction and match Dashboard 100%
+        $pdfController = app(EventTransactionPdfController::class);
+        $exportQueryMethod = (new ReflectionClass($pdfController))->getMethod('exportQuery');
+        $exportQueryMethod->setAccessible(true);
+        $totalsMethod = (new ReflectionClass($pdfController))->getMethod('exportSnapshotTotalsFromRows');
+        $totalsMethod->setAccessible(true);
+
+        $pdfRows = $exportQueryMethod->invoke($pdfController, $event->uid, [
+            'payment' => 'all',
+            'search' => '',
+            'range' => null,
+            'dateRange' => null,
+        ])->get();
+
+        $this->assertCount(3, $pdfRows);
+        $this->assertTrue($pdfRows->contains(fn ($r) => $r->invoice === 'INV-EXP-GUEST' && $r->buyer_name === 'Dimas Guest Pelari'));
+
+        $pdfTotals = $totalsMethod->invoke($pdfController, $pdfRows);
+        $this->assertSame($dashboardMetrics['total_revenue'], $pdfTotals['owner_revenue']);
+        $this->assertSame($dashboardMetrics['online_revenue'], $pdfTotals['online_revenue']);
+        $this->assertSame($dashboardMetrics['cash_revenue'], $pdfTotals['cash_revenue']);
+
+        $pdfHtml = view('exports.transactions-print', [
+            'event' => $event,
+            'transactions' => $pdfRows,
+            'filter_info' => 'Semua Data',
+            'exportTotals' => $pdfTotals,
+        ])->render();
+
+        $this->assertStringContainsString('Dimas Guest Pelari', $pdfHtml);
+        $this->assertStringContainsString('OMZET ONLINE', $pdfHtml);
+        $this->assertStringContainsString('Rp 420.000', $pdfHtml);
+        $this->assertStringContainsString('OMZET CASH', $pdfHtml);
+        $this->assertStringContainsString('Rp 90.000', $pdfHtml);
+        $this->assertStringContainsString('Rp 510.000', $pdfHtml);
+
+        // Search by Guest name in PDF export query works too
+        $guestSearchRows = $exportQueryMethod->invoke($pdfController, $event->uid, [
+            'payment' => 'all',
+            'search' => 'Dimas Guest',
+            'range' => null,
+            'dateRange' => null,
+        ])->get();
+        $this->assertCount(1, $guestSearchRows);
+        $this->assertSame('INV-EXP-GUEST', $guestSearchRows->first()->invoice);
+
+        // Excel/CSV export from DashboardEventDetail also matches Dashboard totals 100%
+        $this->actingAs($penyewa);
+        $detailComponent = new DashboardEventDetail;
+        $detailComponent->eventUid = $event->uid;
+
+        ob_start();
+        $detailComponent->exportExcel()->sendContent();
+        $csv = ob_get_clean();
+
+        $this->assertStringContainsString('Dimas Guest Pelari', $csv);
+        $this->assertStringContainsString('"OMZET ONLINE";420000', $csv);
+        $this->assertStringContainsString('"OMZET CASH";90000', $csv);
+        $this->assertStringContainsString('"TOTAL OMZET SELURUH DATA";510000', $csv);
     }
 }

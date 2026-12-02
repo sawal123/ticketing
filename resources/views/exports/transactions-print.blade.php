@@ -234,9 +234,29 @@
     <div class="summary">
         <h2>Ringkasan Laporan</h2>
 
-        <p class="total-label">TOTAL PAJAK</p>
-        <p class="total-value">Rp {{ number_format((int) ($exportTotals['tax_total'] ?? 0), 0, ',', '.') }}</p>
-        <p class="summary-note">Pajak sudah termasuk dalam Total Omzet.</p>
+        @if (array_key_exists('online_revenue', $exportTotals) || array_key_exists('cash_revenue', $exportTotals))
+            <table style="width: 100%; margin-top: 0.5rem; margin-bottom: 0.4rem; border: none;">
+                <tr>
+                    <td style="border: none; padding: 0; width: 33%;">
+                        <p class="total-label">OMZET ONLINE</p>
+                        <p class="total-value" style="font-size: 1.15rem; color: #0284c7;">Rp {{ number_format((int) ($exportTotals['online_revenue'] ?? 0), 0, ',', '.') }}</p>
+                    </td>
+                    <td style="border: none; padding: 0; width: 33%;">
+                        <p class="total-label">OMZET CASH</p>
+                        <p class="total-value" style="font-size: 1.15rem; color: #059669;">Rp {{ number_format((int) ($exportTotals['cash_revenue'] ?? 0), 0, ',', '.') }}</p>
+                    </td>
+                    <td style="border: none; padding: 0; width: 34%;">
+                        <p class="total-label">TOTAL PAJAK</p>
+                        <p class="total-value" style="font-size: 1.15rem;">Rp {{ number_format((int) ($exportTotals['tax_total'] ?? 0), 0, ',', '.') }}</p>
+                        <p class="summary-note">Pajak sudah termasuk dalam Total Omzet.</p>
+                    </td>
+                </tr>
+            </table>
+        @else
+            <p class="total-label">TOTAL PAJAK</p>
+            <p class="total-value">Rp {{ number_format((int) ($exportTotals['tax_total'] ?? 0), 0, ',', '.') }}</p>
+            <p class="summary-note">Pajak sudah termasuk dalam Total Omzet.</p>
+        @endif
 
         <p class="total-label total-label-gap">TOTAL OMZET SELURUH DATA</p>
         <p class="total-value">Rp {{ number_format((int) ($exportTotals['owner_revenue'] ?? 0), 0, ',', '.') }}</p>

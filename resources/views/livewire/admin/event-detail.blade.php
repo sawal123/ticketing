@@ -962,7 +962,7 @@
 
         @elseif($activeTab === 'transaksi')
             <!-- Metrics Cards -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4 mb-8">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
                 <div
                     class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
                     <div class="w-11 h-11 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center shrink-0">
@@ -977,12 +977,34 @@
                 <div
                     class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
                     <div class="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center shrink-0">
-                        <i data-lucide="banknote" class="w-5 h-5 text-emerald-600 dark:text-emerald-400"></i>
+                        <i data-lucide="wallet" class="w-5 h-5 text-emerald-600 dark:text-emerald-400"></i>
                     </div>
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Total Tiket Rp</p>
                         <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">Rp
                             {{ number_format($metrics['total_revenue'], 0, ',', '.') }}</p>
+                    </div>
+                </div>
+                <div
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-sky-50 dark:bg-sky-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="credit-card" class="w-5 h-5 text-sky-600 dark:text-sky-400"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Omzet Online</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">Rp
+                            {{ number_format($metrics['online_revenue'] ?? 0, 0, ',', '.') }}</p>
+                    </div>
+                </div>
+                <div
+                    class="bg-white dark:bg-slate-800 p-5 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center shrink-0">
+                        <i data-lucide="banknote" class="w-5 h-5 text-emerald-600 dark:text-emerald-400"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Omzet Cash</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">Rp
+                            {{ number_format($metrics['cash_revenue'] ?? 0, 0, ',', '.') }}</p>
                     </div>
                 </div>
                 <div

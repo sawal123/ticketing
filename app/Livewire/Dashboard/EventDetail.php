@@ -338,6 +338,8 @@ class EventDetail extends Component
                 ->selectRaw('COALESCE(SUM(COALESCE(line_snapshots.total_quantity, 0)), 0) as total_tickets')
                 ->selectRaw('COALESCE(SUM(COALESCE(line_snapshots.discount_total, 0)), 0) as total_discount')
                 ->selectRaw('COALESCE(SUM('.$ownerRevenueExpr.'), 0) as total_revenue')
+                ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) != 'cash' THEN (".$ownerRevenueExpr.') ELSE 0 END), 0) as online_revenue')
+                ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' THEN (".$ownerRevenueExpr.') ELSE 0 END), 0) as cash_revenue')
                 ->selectRaw('COALESCE(SUM('.$taxExpr.'), 0) as total_pajak')
                 ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) != 'cash' THEN COALESCE(carts.internet_fee, 0) ELSE 0 END), 0) as total_internet_fee")
                 ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' THEN COALESCE(carts.cash_fee_amount, 0) ELSE 0 END), 0) as total_cash_fee")
@@ -348,6 +350,8 @@ class EventDetail extends Component
             return [
                 'total_transactions' => (int) ($row->total_transactions ?? 0),
                 'total_revenue' => (int) ($row->total_revenue ?? 0),
+                'online_revenue' => (int) ($row->online_revenue ?? 0),
+                'cash_revenue' => (int) ($row->cash_revenue ?? 0),
                 'total_tickets' => (int) ($row->total_tickets ?? 0),
                 'total_pajak' => (int) ($row->total_pajak ?? 0),
                 'total_internet_fee' => (int) ($row->total_internet_fee ?? 0),
@@ -361,14 +365,16 @@ class EventDetail extends Component
         $carts = (clone $query)->with('hargaCarts')->get();
         $totalTransactions = $carts->count();
         $snapshotTotals = app(FinancialSnapshotService::class)->collectionTotals($carts);
-        $totalInternetFee = $carts->where('payment_type', '!=', 'cash')->sum('internet_fee');
-        $totalCashFee = $carts->where('payment_type', 'cash')->sum('cash_fee_amount');
-        $totalCashFeeSettled = $carts->where('payment_type', 'cash')->filter(fn ($c) => (bool) $c->cash_fee_settled || $c->cash_scan_allowed_at !== null)->sum('cash_fee_amount');
-        $totalCashFeeUnsettled = $carts->where('payment_type', 'cash')->filter(fn ($c) => ! (bool) $c->cash_fee_settled && $c->cash_scan_allowed_at === null)->sum('cash_fee_amount');
+        $totalInternetFee = $carts->filter(fn ($c) => strtolower((string) $c->payment_type) !== 'cash')->sum('internet_fee');
+        $totalCashFee = $carts->filter(fn ($c) => strtolower((string) $c->payment_type) === 'cash')->sum('cash_fee_amount');
+        $totalCashFeeSettled = $carts->filter(fn ($c) => strtolower((string) $c->payment_type) === 'cash' && ((bool) $c->cash_fee_settled || $c->cash_scan_allowed_at !== null))->sum('cash_fee_amount');
+        $totalCashFeeUnsettled = $carts->filter(fn ($c) => strtolower((string) $c->payment_type) === 'cash' && ! (bool) $c->cash_fee_settled && $c->cash_scan_allowed_at === null)->sum('cash_fee_amount');
 
         return [
             'total_transactions' => $totalTransactions,
             'total_revenue' => $snapshotTotals['owner_revenue'],
+            'online_revenue' => $snapshotTotals['online_revenue'],
+            'cash_revenue' => $snapshotTotals['cash_revenue'],
             'total_tickets' => $snapshotTotals['total_quantity'],
             'total_pajak' => $snapshotTotals['tax_total'],
             'total_internet_fee' => (int) $totalInternetFee,
@@ -407,31 +413,40 @@ class EventDetail extends Component
     protected function applyFilters($query)
     {
         $dateRange = $this->normalizedDateRange();
+        $hasGuestColumns = Schema::hasColumn('carts', 'ticket_holder_name')
+            && Schema::hasColumn('carts', 'ticket_recipient_email');
 
         return $query->when($this->filterPayment !== 'all', function ($q) {
             if ($this->filterPayment === 'cash') {
-                $q->where('payment_type', 'cash');
+                $q->whereRaw("LOWER(COALESCE(carts.payment_type, '')) = 'cash'");
             } else {
-                $q->where('payment_type', '!=', 'cash');
+                $q->whereRaw("LOWER(COALESCE(carts.payment_type, '')) != 'cash'");
             }
         })
             ->when($dateRange, function ($q) use ($dateRange) {
                 $q->whereBetween('carts.created_at', $dateRange);
             })
-            ->when($this->searchTransaction, function ($q) {
-                $q->where(function ($sub) {
+            ->when($this->searchTransaction, function ($q) use ($hasGuestColumns) {
+                $q->where(function ($sub) use ($hasGuestColumns) {
                     $sub->where('carts.invoice', 'like', '%'.$this->searchTransaction.'%')
-                        ->orWhere(function ($online) {
-                            $online->where('carts.payment_type', '!=', 'cash')
-                                ->whereHas('users', function ($u) {
-                                    $u->where(function ($userQuery) {
-                                        $userQuery->where('name', 'like', '%'.$this->searchTransaction.'%')
-                                            ->orWhere('email', 'like', '%'.$this->searchTransaction.'%');
+                        ->orWhere(function ($online) use ($hasGuestColumns) {
+                            $online->whereRaw("LOWER(COALESCE(carts.payment_type, '')) != 'cash'")
+                                ->where(function ($buyerQuery) use ($hasGuestColumns) {
+                                    $buyerQuery->whereHas('users', function ($u) {
+                                        $u->where(function ($userQuery) {
+                                            $userQuery->where('name', 'like', '%'.$this->searchTransaction.'%')
+                                                ->orWhere('email', 'like', '%'.$this->searchTransaction.'%');
+                                        });
                                     });
+
+                                    if ($hasGuestColumns) {
+                                        $buyerQuery->orWhere('carts.ticket_holder_name', 'like', '%'.$this->searchTransaction.'%')
+                                            ->orWhere('carts.ticket_recipient_email', 'like', '%'.$this->searchTransaction.'%');
+                                    }
                                 });
                         })
                         ->orWhere(function ($cashCart) {
-                            $cashCart->where('carts.payment_type', 'cash')
+                            $cashCart->whereRaw("LOWER(COALESCE(carts.payment_type, '')) = 'cash'")
                                 ->whereHas('cashBuyer', function ($cash) {
                                     $cash->where(function ($cashQuery) {
                                         $cashQuery->where('name', 'like', '%'.$this->searchTransaction.'%')
@@ -452,25 +467,42 @@ class EventDetail extends Component
         $this->sanitizeFilters();
         $dateRange = $this->normalizedDateRange();
         $snapshots = app(FinancialSnapshotService::class);
+        $hasGuestColumns = Schema::hasColumn('carts', 'ticket_holder_name')
+            && Schema::hasColumn('carts', 'ticket_recipient_email');
+
+        $onlineBuyerNameSql = $hasGuestColumns
+            ? "COALESCE(NULLIF(carts.ticket_holder_name, ''), NULLIF(users.name, ''), 'Guest')"
+            : "COALESCE(NULLIF(users.name, ''), 'Guest')";
+        $onlineBuyerEmailSql = $hasGuestColumns
+            ? "COALESCE(NULLIF(carts.ticket_recipient_email, ''), NULLIF(users.email, ''), '-')"
+            : "COALESCE(NULLIF(users.email, ''), '-')";
+        $fallbackUnitPriceSql = '(CASE WHEN (COALESCE(carts.gross_amount, 0) - COALESCE(carts.internet_fee, 0) - COALESCE(carts.pajak, 0)) > 0 THEN (COALESCE(carts.gross_amount, 0) - COALESCE(carts.internet_fee, 0) - COALESCE(carts.pajak, 0)) ELSE 0 END)';
 
         $query = DB::table('carts')
-            ->join('users', 'users.uid', '=', 'carts.user_uid')
-            ->leftJoin('cashes', 'cashes.uid', '=', 'carts.uid')
-            ->join('harga_carts', 'harga_carts.uid', '=', 'carts.uid');
-
-        $snapshots->joinLineSnapshots($query);
+            ->leftJoin('users', 'users.uid', '=', 'carts.user_uid')
+            ->leftJoin('cashes', function ($join) {
+                $join->on('cashes.uid', '=', 'carts.uid')
+                    ->whereNull('cashes.deleted_at');
+            })
+            ->leftJoin('harga_carts', function ($join) {
+                $join->on('harga_carts.uid', '=', 'carts.uid')
+                    ->whereNull('harga_carts.deleted_at');
+            })
+            ->leftJoinSub($snapshots->cartLineSnapshotSubquery(), 'line_snapshots', function ($join) {
+                $join->on('line_snapshots.uid', '=', 'carts.uid');
+            });
 
         $query
             ->select([
                 'carts.created_at',
                 'carts.uid as cart_uid',
                 'carts.invoice',
-                DB::raw("CASE WHEN carts.payment_type = 'cash' THEN COALESCE(cashes.name, 'Data Pembeli Tidak Ditemukan') ELSE users.name END as buyer_name"),
-                DB::raw("CASE WHEN carts.payment_type = 'cash' THEN COALESCE(cashes.email, '-') ELSE users.email END as buyer_email"),
-                'harga_carts.kategori_harga',
-                'harga_carts.quantity',
-                'harga_carts.harga_ticket',
-                'harga_carts.disc',
+                DB::raw("CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' THEN COALESCE(NULLIF(cashes.name, ''), 'Data Pembeli Tidak Ditemukan') ELSE $onlineBuyerNameSql END as buyer_name"),
+                DB::raw("CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' THEN COALESCE(NULLIF(cashes.email, ''), '-') ELSE $onlineBuyerEmailSql END as buyer_email"),
+                DB::raw("COALESCE(harga_carts.kategori_harga, 'Pendaftaran Event') as kategori_harga"),
+                DB::raw('CASE WHEN harga_carts.id IS NULL THEN 1 ELSE COALESCE(harga_carts.quantity, 0) END as quantity'),
+                DB::raw("CASE WHEN harga_carts.id IS NULL THEN $fallbackUnitPriceSql ELSE COALESCE(harga_carts.harga_ticket, 0) END as harga_ticket"),
+                DB::raw('COALESCE(harga_carts.disc, 0) as disc'),
                 'carts.payment_type',
                 'carts.konfirmasi',
                 'carts.scanned_at',
@@ -481,15 +513,14 @@ class EventDetail extends Component
             ])
             ->where('carts.event_uid', $this->eventUid)
             ->where('carts.status', 'SUCCESS')
-            ->whereNull('carts.deleted_at')
-            ->whereNull('harga_carts.deleted_at');
+            ->whereNull('carts.deleted_at');
 
         // Apply same filters as UI
         if ($this->filterPayment !== 'all') {
             if ($this->filterPayment === 'cash') {
-                $query->where('carts.payment_type', 'cash');
+                $query->whereRaw("LOWER(COALESCE(carts.payment_type, '')) = 'cash'");
             } else {
-                $query->where('carts.payment_type', '!=', 'cash');
+                $query->whereRaw("LOWER(COALESCE(carts.payment_type, '')) != 'cash'");
             }
         }
 
@@ -498,17 +529,21 @@ class EventDetail extends Component
         }
 
         if ($this->searchTransaction) {
-            $query->where(function ($q) {
+            $query->where(function ($q) use ($hasGuestColumns) {
                 $q->where('carts.invoice', 'like', '%'.$this->searchTransaction.'%')
-                    ->orWhere(function ($online) {
-                        $online->where('carts.payment_type', '!=', 'cash')
-                            ->where(function ($user) {
+                    ->orWhere(function ($online) use ($hasGuestColumns) {
+                        $online->whereRaw("LOWER(COALESCE(carts.payment_type, '')) != 'cash'")
+                            ->where(function ($user) use ($hasGuestColumns) {
                                 $user->where('users.name', 'like', '%'.$this->searchTransaction.'%')
                                     ->orWhere('users.email', 'like', '%'.$this->searchTransaction.'%');
+                                if ($hasGuestColumns) {
+                                    $user->orWhere('carts.ticket_holder_name', 'like', '%'.$this->searchTransaction.'%')
+                                        ->orWhere('carts.ticket_recipient_email', 'like', '%'.$this->searchTransaction.'%');
+                                }
                             });
                     })
                     ->orWhere(function ($cash) {
-                        $cash->where('carts.payment_type', 'cash')
+                        $cash->whereRaw("LOWER(COALESCE(carts.payment_type, '')) = 'cash'")
                             ->where(function ($cashBuyer) {
                                 $cashBuyer->where('cashes.name', 'like', '%'.$this->searchTransaction.'%')
                                     ->orWhere('cashes.email', 'like', '%'.$this->searchTransaction.'%');
@@ -531,6 +566,8 @@ class EventDetail extends Component
                 'total_quantity' => 0,
                 'tax_total' => 0,
                 'owner_revenue' => 0,
+                'online_revenue' => 0,
+                'cash_revenue' => 0,
             ];
         }
 
@@ -794,6 +831,8 @@ class EventDetail extends Component
                 ]), ';');
             });
 
+            fputcsv($file, ExportSanitizer::csvRow(['', '', '', '', '', '', '', '', 'OMZET ONLINE', (int) ($exportTotals['online_revenue'] ?? 0), '', '', '', '']), ';');
+            fputcsv($file, ExportSanitizer::csvRow(['', '', '', '', '', '', '', '', 'OMZET CASH', (int) ($exportTotals['cash_revenue'] ?? 0), '', '', '', '']), ';');
             fputcsv($file, ExportSanitizer::csvRow(['', '', '', '', '', '', '', '', 'TOTAL PAJAK SELURUH DATA', (int) $exportTotals['tax_total'], '', '', '', '']), ';');
             fputcsv($file, ExportSanitizer::csvRow(['', '', '', '', '', '', '', '', 'TOTAL OMZET SELURUH DATA', (int) $exportTotals['owner_revenue'], '', '', '', '']), ';');
 
@@ -1273,6 +1312,8 @@ class EventDetail extends Component
             : [
                 'total_transactions' => 0,
                 'total_revenue' => 0,
+                'online_revenue' => 0,
+                'cash_revenue' => 0,
                 'total_tickets' => 0,
                 'total_pajak' => 0,
                 'total_internet_fee' => 0,
