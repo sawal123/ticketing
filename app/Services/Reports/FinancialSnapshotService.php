@@ -103,6 +103,8 @@ class FinancialSnapshotService
         $quantityTotal = 0;
         $taxTotal = 0;
         $ownerRevenueTotal = 0;
+        $onlineRevenueTotal = 0;
+        $cashRevenueTotal = 0;
 
         foreach ($carts as $cart) {
             $cart->loadMissing('hargaCarts');
@@ -119,7 +121,14 @@ class FinancialSnapshotService
                 (int) ($cart->gross_amount ?? 0),
                 (int) ($cart->internet_fee ?? 0)
             );
-            $ownerRevenueTotal += $this->ownerRevenueForCart($cart);
+            $cartRevenue = $this->ownerRevenueForCart($cart);
+            $ownerRevenueTotal += $cartRevenue;
+
+            if (strtolower((string) ($cart->payment_type ?? '')) === 'cash') {
+                $cashRevenueTotal += $cartRevenue;
+            } else {
+                $onlineRevenueTotal += $cartRevenue;
+            }
         }
 
         return [
@@ -128,6 +137,8 @@ class FinancialSnapshotService
             'total_quantity' => $quantityTotal,
             'tax_total' => $taxTotal,
             'owner_revenue' => $ownerRevenueTotal,
+            'online_revenue' => $onlineRevenueTotal,
+            'cash_revenue' => $cashRevenueTotal,
         ];
     }
 

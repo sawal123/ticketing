@@ -11,6 +11,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class EventTransactionPdfController extends Controller
@@ -28,18 +29,18 @@ class EventTransactionPdfController extends Controller
         if ($filters['payment'] !== 'all' || $filters['range'] !== null || $filters['search'] !== '') {
             $parts = [];
             if ($filters['payment'] !== 'all') {
-                $parts[] = 'Metode: ' . strtoupper($filters['payment']);
+                $parts[] = 'Metode: '.strtoupper($filters['payment']);
             }
             if ($filters['range'] !== null) {
-                $parts[] = 'Rentang: ' . $filters['range'];
+                $parts[] = 'Rentang: '.$filters['range'];
             }
             if ($filters['search'] !== '') {
-                $parts[] = "Cari: '" . $filters['search'] . "'";
+                $parts[] = "Cari: '".$filters['search']."'";
             }
             $filterInfo = implode(', ', $parts);
         }
 
-        $fileName = 'transaksi-event-' . Str::slug($event->event) . '-' . now()->format('YmdHis') . '.pdf';
+        $fileName = 'transaksi-event-'.Str::slug($event->event).'-'.now()->format('YmdHis').'.pdf';
 
         return Pdf::loadView('exports.transactions-print', [
             'event' => $event,
@@ -132,43 +133,59 @@ class EventTransactionPdfController extends Controller
     {
         $dateRange = $filters['dateRange'];
         $snapshots = app(FinancialSnapshotService::class);
+        $hasGuestColumns = Schema::hasColumn('carts', 'ticket_holder_name')
+            && Schema::hasColumn('carts', 'ticket_recipient_email');
+
+        $onlineBuyerNameSql = $hasGuestColumns
+            ? "COALESCE(NULLIF(carts.ticket_holder_name, ''), NULLIF(users.name, ''), 'Guest')"
+            : "COALESCE(NULLIF(users.name, ''), 'Guest')";
+        $onlineBuyerEmailSql = $hasGuestColumns
+            ? "COALESCE(NULLIF(carts.ticket_recipient_email, ''), NULLIF(users.email, ''), '-')"
+            : "COALESCE(NULLIF(users.email, ''), '-')";
+        $fallbackUnitPriceSql = '(CASE WHEN (COALESCE(carts.gross_amount, 0) - COALESCE(carts.internet_fee, 0) - COALESCE(carts.pajak, 0)) > 0 THEN (COALESCE(carts.gross_amount, 0) - COALESCE(carts.internet_fee, 0) - COALESCE(carts.pajak, 0)) ELSE 0 END)';
 
         $query = DB::table('carts')
-            ->join('users', 'users.uid', '=', 'carts.user_uid')
-            ->leftJoin('cashes', 'cashes.uid', '=', 'carts.uid')
-            ->join('harga_carts', 'harga_carts.uid', '=', 'carts.uid');
-
-        $snapshots->joinLineSnapshots($query);
+            ->leftJoin('users', 'users.uid', '=', 'carts.user_uid')
+            ->leftJoin('cashes', function ($join) {
+                $join->on('cashes.uid', '=', 'carts.uid')
+                    ->whereNull('cashes.deleted_at');
+            })
+            ->leftJoin('harga_carts', function ($join) {
+                $join->on('harga_carts.uid', '=', 'carts.uid')
+                    ->whereNull('harga_carts.deleted_at');
+            })
+            ->leftJoinSub($snapshots->cartLineSnapshotSubquery(), 'line_snapshots', function ($join) {
+                $join->on('line_snapshots.uid', '=', 'carts.uid');
+            });
 
         $query
             ->select([
                 'carts.created_at',
                 'carts.uid as cart_uid',
                 'carts.invoice',
-                DB::raw("CASE WHEN carts.payment_type = 'cash' THEN COALESCE(cashes.name, 'Data Pembeli Tidak Ditemukan') ELSE users.name END as buyer_name"),
-                DB::raw("CASE WHEN carts.payment_type = 'cash' THEN COALESCE(cashes.email, '-') ELSE users.email END as buyer_email"),
-                'harga_carts.kategori_harga',
-                'harga_carts.quantity',
-                'harga_carts.harga_ticket',
-                'harga_carts.disc',
+                DB::raw("CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' THEN COALESCE(NULLIF(cashes.name, ''), 'Data Pembeli Tidak Ditemukan') ELSE $onlineBuyerNameSql END as buyer_name"),
+                DB::raw("CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' THEN COALESCE(NULLIF(cashes.email, ''), '-') ELSE $onlineBuyerEmailSql END as buyer_email"),
+                DB::raw("COALESCE(harga_carts.kategori_harga, 'Pendaftaran Event') as kategori_harga"),
+                DB::raw('CASE WHEN harga_carts.id IS NULL THEN 1 ELSE COALESCE(harga_carts.quantity, 0) END as quantity'),
+                DB::raw("CASE WHEN harga_carts.id IS NULL THEN $fallbackUnitPriceSql ELSE COALESCE(harga_carts.harga_ticket, 0) END as harga_ticket"),
+                DB::raw('COALESCE(harga_carts.disc, 0) as disc'),
                 'carts.payment_type',
                 'carts.konfirmasi',
                 'carts.scanned_at',
                 'carts.pajak',
                 'carts.internet_fee',
                 'carts.gross_amount',
-                DB::raw($snapshots->taxSnapshotSqlExpression() . ' as tax_snapshot'),
+                DB::raw($snapshots->taxSnapshotSqlExpression().' as tax_snapshot'),
             ])
             ->where('carts.event_uid', $eventUid)
             ->where('carts.status', Cart::STATUS_SUCCESS)
-            ->whereNull('carts.deleted_at')
-            ->whereNull('harga_carts.deleted_at');
+            ->whereNull('carts.deleted_at');
 
         if ($filters['payment'] !== 'all') {
             if ($filters['payment'] === 'cash') {
-                $query->where('carts.payment_type', 'cash');
+                $query->whereRaw("LOWER(COALESCE(carts.payment_type, '')) = 'cash'");
             } else {
-                $query->where('carts.payment_type', '!=', 'cash');
+                $query->whereRaw("LOWER(COALESCE(carts.payment_type, '')) != 'cash'");
             }
         }
 
@@ -178,20 +195,24 @@ class EventTransactionPdfController extends Controller
 
         if ($filters['search'] !== '') {
             $search = $filters['search'];
-            $query->where(function ($q) use ($search) {
-                $q->where('carts.invoice', 'like', '%' . $search . '%')
-                    ->orWhere(function ($online) use ($search) {
-                        $online->where('carts.payment_type', '!=', 'cash')
-                            ->where(function ($user) use ($search) {
-                                $user->where('users.name', 'like', '%' . $search . '%')
-                                    ->orWhere('users.email', 'like', '%' . $search . '%');
+            $query->where(function ($q) use ($search, $hasGuestColumns) {
+                $q->where('carts.invoice', 'like', '%'.$search.'%')
+                    ->orWhere(function ($online) use ($search, $hasGuestColumns) {
+                        $online->whereRaw("LOWER(COALESCE(carts.payment_type, '')) != 'cash'")
+                            ->where(function ($user) use ($search, $hasGuestColumns) {
+                                $user->where('users.name', 'like', '%'.$search.'%')
+                                    ->orWhere('users.email', 'like', '%'.$search.'%');
+                                if ($hasGuestColumns) {
+                                    $user->orWhere('carts.ticket_holder_name', 'like', '%'.$search.'%')
+                                        ->orWhere('carts.ticket_recipient_email', 'like', '%'.$search.'%');
+                                }
                             });
                     })
                     ->orWhere(function ($cash) use ($search) {
-                        $cash->where('carts.payment_type', 'cash')
+                        $cash->whereRaw("LOWER(COALESCE(carts.payment_type, '')) = 'cash'")
                             ->where(function ($cashBuyer) use ($search) {
-                                $cashBuyer->where('cashes.name', 'like', '%' . $search . '%')
-                                    ->orWhere('cashes.email', 'like', '%' . $search . '%');
+                                $cashBuyer->where('cashes.name', 'like', '%'.$search.'%')
+                                    ->orWhere('cashes.email', 'like', '%'.$search.'%');
                             });
                     });
             });
@@ -211,6 +232,8 @@ class EventTransactionPdfController extends Controller
                 'total_quantity' => 0,
                 'tax_total' => 0,
                 'owner_revenue' => 0,
+                'online_revenue' => 0,
+                'cash_revenue' => 0,
             ];
         }
 

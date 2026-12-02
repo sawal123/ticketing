@@ -786,11 +786,11 @@
                     Ringkasan berdasarkan transaksi SUCCESS dan mengikuti filter transaksi yang aktif.
                 </p>
                 <div
-                    class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-{{ auth()->user()->role === 'admin' ? '7' : '6' }} gap-4 sm:gap-6 mb-8">
+                    class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6 mb-8">
                     <div
                         class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
                         <div
-                            class="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center">
+                            class="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-900/30 flex items-center justify-center shrink-0">
                             <i data-lucide="ticket" class="w-6 h-6 text-indigo-600 dark:text-indigo-400"></i>
                         </div>
                         <div>
@@ -804,8 +804,8 @@
                     <div
                         class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
                         <div
-                            class="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center">
-                            <i data-lucide="banknote" class="w-6 h-6 text-emerald-600 dark:text-emerald-400"></i>
+                            class="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center shrink-0">
+                            <i data-lucide="wallet" class="w-6 h-6 text-emerald-600 dark:text-emerald-400"></i>
                         </div>
                         <div>
                             <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Omzet</p>
@@ -813,6 +813,34 @@
                                 {{ number_format($metrics['total_revenue'], 0, ',', '.') }}</p>
                             <p class="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">Omzet setelah
                                 diskon, sudah termasuk pajak</p>
+                        </div>
+                    </div>
+                    <div
+                        class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
+                        <div
+                            class="w-12 h-12 rounded-xl bg-sky-50 dark:bg-sky-900/30 flex items-center justify-center shrink-0">
+                            <i data-lucide="credit-card" class="w-6 h-6 text-sky-600 dark:text-sky-400"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Omzet Online</p>
+                            <p class="text-2xl font-extrabold text-slate-800 dark:text-white">Rp
+                                {{ number_format($metrics['online_revenue'] ?? 0, 0, ',', '.') }}</p>
+                            <p class="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">Omzet transaksi
+                                non-tunai (online)</p>
+                        </div>
+                    </div>
+                    <div
+                        class="bg-white dark:bg-slate-800 p-6 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 flex items-center gap-4">
+                        <div
+                            class="w-12 h-12 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center shrink-0">
+                            <i data-lucide="banknote" class="w-6 h-6 text-emerald-600 dark:text-emerald-400"></i>
+                        </div>
+                        <div>
+                            <p class="text-xs font-bold text-slate-500 uppercase tracking-wider">Omzet Cash</p>
+                            <p class="text-2xl font-extrabold text-slate-800 dark:text-white">Rp
+                                {{ number_format($metrics['cash_revenue'] ?? 0, 0, ',', '.') }}</p>
+                            <p class="mt-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">Omzet transaksi
+                                tunai (POS)</p>
                         </div>
                     </div>
                     <div
