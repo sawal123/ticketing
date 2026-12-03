@@ -237,8 +237,7 @@
 
         <!-- Modal Card -->
         <div
-            class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl w-full max-w-{{ $maxWidth }} p-5 relative z-10 border border-slate-200 dark:border-slate-700 my-auto overflow-y-auto"
-            style="max-height: calc(100dvh - 2rem);"
+            class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl w-full max-w-{{ $maxWidth }} p-5 relative z-10 border border-slate-200 dark:border-slate-700 my-auto"
             role="dialog"
             aria-modal="true"
             aria-labelledby="{{ $titleId }}"
@@ -273,7 +272,7 @@
         <div
             x-show="show"
             x-on:keydown.escape.window="show = false"
-            class="fixed inset-0 z-[100] flex items-center justify-center p-4 overflow-y-auto bg-slate-900/60 backdrop-blur-sm transition-all duration-300"
+            class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm transition-all duration-300"
             style="display: none;"
             x-transition:enter="transition ease-out duration-300"
             x-transition:enter-start="opacity-0"
@@ -283,12 +282,11 @@
             x-transition:leave-end="opacity-0"
         >
             <!-- Modal Backdrop -->
-            <div class="fixed inset-0" x-on:click="show = false"></div>
+            <div class="absolute inset-0" x-on:click="show = false"></div>
 
             <!-- Modal Card -->
             <div
-                class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl w-full max-w-{{ $maxWidth }} p-6 relative z-10 border border-slate-200 dark:border-slate-700 my-auto overflow-y-auto"
-                style="max-height: calc(100dvh - 2rem);"
+                class="bg-white dark:bg-slate-800 rounded-3xl shadow-2xl w-full max-w-{{ $maxWidth }} p-6 relative z-10 border border-slate-200 dark:border-slate-700"
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="{{ $titleId }}"

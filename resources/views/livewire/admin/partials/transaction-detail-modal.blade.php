@@ -12,7 +12,7 @@
     }"
     x-on:open-transaction-detail-modal.window="openDetail($event.detail)"
 >
-    <x-admin.modal name="transaction-detail-modal" title="Detail Transaksi" icon="file-text">
+    <x-admin.modal name="transaction-detail-modal" title="Detail Transaksi" icon="file-text" :viewportScroll="true">
         <!-- Instant Alpine.js Detail View (0ms, no server roundtrip) -->
         <div x-show="trx !== null" style="display: none;" class="space-y-6">
             <div class="flex justify-between items-start border-b border-slate-100 dark:border-slate-700 pb-4">
