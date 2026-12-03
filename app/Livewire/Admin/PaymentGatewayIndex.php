@@ -3,6 +3,8 @@
 namespace App\Livewire\Admin;
 
 use App\Models\Cart;
+use App\Models\Event;
+use App\Models\Landing;
 use App\Models\PaymentGateway;
 use App\Services\Payments\PaymentConfigurationAuditService;
 use App\Services\SecureImageStorage;
@@ -65,6 +67,21 @@ class PaymentGatewayIndex extends Component
 
     // Delete confirmation
     public $deletingId = null;
+
+    // Master global cash (tunai) fee settings
+    public $defaultCashFeeFixed = '0';
+
+    public $defaultCashFeePercent = '0';
+
+    public $cashPaymentActive = true;
+
+    public function mount(): void
+    {
+        $globalCash = Event::globalCashMasterConfig();
+        $this->defaultCashFeeFixed = (string) $globalCash['fixed'];
+        $this->defaultCashFeePercent = (string) $globalCash['percent'];
+        $this->cashPaymentActive = (bool) $globalCash['active'];
+    }
 
     protected function rules(): array
     {
@@ -318,6 +335,43 @@ class PaymentGatewayIndex extends Component
             $this->deletingId = null;
             session()->flash('message', 'Payment Gateway berhasil dihapus.');
         }
+    }
+
+    public function saveCashMaster(): void
+    {
+        $actor = Auth::user();
+        abort_unless($actor && strtolower((string) $actor->role) === 'admin', 403);
+
+        $this->validate([
+            'defaultCashFeeFixed' => ['required', 'numeric', 'min:0', 'max:1000000000'],
+            'defaultCashFeePercent' => ['required', 'numeric', 'min:0', 'max:100'],
+            'cashPaymentActive' => ['boolean'],
+        ]);
+
+        DB::transaction(function () {
+            $landing = Landing::query()->lockForUpdate()->first();
+            $payload = [
+                'default_cash_fee_fixed' => (int) $this->defaultCashFeeFixed,
+                'default_cash_fee_percent' => (float) $this->defaultCashFeePercent,
+                'cash_payment_active' => (bool) $this->cashPaymentActive,
+            ];
+
+            if ($landing) {
+                $landing->update($payload);
+            } else {
+                Landing::create(array_merge([
+                    'description' => 'GoTik Ticketing',
+                    'keyword' => 'tiket',
+                    'logo' => '',
+                    'icon' => '',
+                ], $payload));
+            }
+        });
+
+        $this->defaultCashFeeFixed = (string) (int) $this->defaultCashFeeFixed;
+        $this->defaultCashFeePercent = (string) (float) $this->defaultCashFeePercent;
+
+        session()->flash('message', 'Master global pembayaran Tunai (Cash POS) berhasil disimpan.');
     }
 
     public function render()

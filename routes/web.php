@@ -7,6 +7,7 @@ use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\UserLoginController;
 use App\Http\Controllers\Auth\UserRegisterController;
 use App\Http\Controllers\BarcodeController;
+use App\Http\Controllers\BuyerHelpController;
 use App\Http\Controllers\BuyTicketController;
 use App\Http\Controllers\CheckoutPaymentOtpController;
 use App\Http\Controllers\Controller;
@@ -20,8 +21,10 @@ use App\Http\Controllers\Dashboard\PaymentGatewayController;
 use App\Http\Controllers\Dashboard\TController;
 use App\Http\Controllers\Dashboard\TransaksiController;
 use App\Http\Controllers\DashboardAgreementFileController;
+use App\Http\Controllers\EventWaitlistController;
 use App\Http\Controllers\landingController;
 use App\Http\Controllers\MarketingGuideController;
+use App\Http\Controllers\OrderLookupController;
 use App\Http\Controllers\PartnerPortalController;
 use App\Http\Controllers\PenarikanTransferProofController;
 use App\Http\Controllers\Penyewa\AddController as PenyewaAddController;
@@ -32,6 +35,7 @@ use App\Http\Controllers\Penyewa\EditController as PenyewaEditController;
 use App\Http\Controllers\Penyewa\PenyewaController;
 use App\Http\Controllers\Penyewa\StaffController;
 use App\Http\Controllers\QrScanController;
+use App\Http\Controllers\TicketAuthenticityController;
 use App\Http\Controllers\TransactionController;
 use App\Http\Middleware\GlobalDataMiddleware;
 use App\Http\Middleware\LogActivityMiddleware;
@@ -123,6 +127,28 @@ Route::match(['get', 'post'], '/cari', [landingController::class, 'cari'])->name
 Route::get('/term', [landingController::class, 'term']);
 
 Route::get('/contact', [landingController::class, 'contact']);
+Route::get('/bantuan', [BuyerHelpController::class, 'index'])->name('buyer.help');
+Route::get('/verifikasi-event', [BuyerHelpController::class, 'verifyEvent'])->name('events.verify');
+Route::get('/cek-tiket', [TicketAuthenticityController::class, 'index'])->name('tickets.verify');
+Route::post('/cek-tiket', [TicketAuthenticityController::class, 'verify'])
+    ->middleware('throttle:15,1')
+    ->name('tickets.verify.check');
+
+Route::get('/cek-pesanan', [OrderLookupController::class, 'index'])->name('orders.lookup');
+Route::post('/cek-pesanan/send-otp', [OrderLookupController::class, 'sendOtp'])
+    ->middleware('throttle:10,1')
+    ->name('orders.lookup.send-otp');
+Route::post('/cek-pesanan/verify-otp', [OrderLookupController::class, 'verifyOtp'])
+    ->middleware('throttle:15,1')
+    ->name('orders.lookup.verify-otp');
+Route::post('/cek-pesanan/{uid}/resend-ticket', [OrderLookupController::class, 'resendTicket'])
+    ->middleware('throttle:10,1')
+    ->name('orders.lookup.resend');
+Route::post('/cek-pesanan/reset', [OrderLookupController::class, 'reset'])->name('orders.lookup.reset');
+
+Route::post('/event/{slug}/waitlist', [EventWaitlistController::class, 'store'])
+    ->middleware('throttle:15,1')
+    ->name('events.waitlist.store');
 
 Route::get('/invoice/{uid}', [Controller::class, 'invoice'])->middleware('auth');
 Route::get('/dashboard/event/{uid}/export-pdf', EventTransactionPdfController::class)
@@ -179,6 +205,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/profile/update-profile', [editController::class, 'editProfile']);
     Route::get('email/notif-email', [Controller::class, 'notif']);
     Route::get('/transaksi', [landingController::class, 'listTransaksi']);
+    Route::get('/tiket-saya', [landingController::class, 'myTickets'])->name('tickets.mine');
+    Route::post('/term/accept', [landingController::class, 'acceptTerm'])->name('term.accept');
     Route::post('/profile/update-password', [editController::class, 'updateProfilePassword'])->name('profile.password.update');
     Route::post('/profile/email/request-otp', [editController::class, 'requestEmailChangeOtp'])->name('profile.email.request-otp');
     Route::post('/profile/email/verify-otp', [editController::class, 'verifyEmailChangeOtp'])->name('profile.email.verify-otp');

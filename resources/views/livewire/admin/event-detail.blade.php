@@ -286,18 +286,32 @@
                     <p class="text-sm text-slate-600 dark:text-slate-300">
                         Atur biaya tambahan untuk penjualan tiket langsung/tunai (POS) oleh kasir atau penyewa. Biaya ini dihitung otomatis dengan formula: <strong>Biaya Tetap (Rp) + (Biaya Persentase % × Subtotal)</strong>.
                     </p>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Biaya Tetap Tunai (Rp)</label>
-                            <input type="number" min="0" wire:model="cashFeeFixed" placeholder="0" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
-                            @error('cashFeeFixed') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Biaya Persentase Tunai (%)</label>
-                            <input type="number" step="0.01" min="0" max="100" wire:model="cashFeePercent" placeholder="0" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
-                            @error('cashFeePercent') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
-                        </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Mode Biaya Tunai</label>
+                        <select wire:model.live="cashFeeMode" class="w-full md:w-1/2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                            <option value="global">Ikut Default Global (Rp {{ number_format((int) ($globalCashFeeFixed ?? 0), 0, ',', '.') }} + {{ rtrim(rtrim(number_format((float) ($globalCashFeePercent ?? 0), 2, '.', ''), '0'), '.') ?: '0' }}%)</option>
+                            <option value="manual">Manual / Custom per Event</option>
+                        </select>
+                        @error('cashFeeMode') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
                     </div>
+                    @if($cashFeeMode === 'manual')
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Biaya Tetap Tunai (Rp)</label>
+                                <input type="number" min="0" wire:model="cashFeeFixed" placeholder="0" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                                @error('cashFeeFixed') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Biaya Persentase Tunai (%)</label>
+                                <input type="number" step="0.01" min="0" max="100" wire:model="cashFeePercent" placeholder="0" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                                @error('cashFeePercent') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                            </div>
+                        </div>
+                    @else
+                        <div class="rounded-xl border border-indigo-200/70 dark:border-indigo-700/50 bg-indigo-50/70 dark:bg-indigo-900/20 px-4 py-3 text-xs text-indigo-800 dark:text-indigo-200">
+                            Menggunakan tarif default global saat ini: <strong>Rp {{ number_format((int) ($globalCashFeeFixed ?? 0), 0, ',', '.') }} + {{ rtrim(rtrim(number_format((float) ($globalCashFeePercent ?? 0), 2, '.', ''), '0'), '.') ?: '0' }}%</strong>.
+                        </div>
+                    @endif
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
                         <span class="text-xs text-slate-400">
                             * Tiket tunai dengan biaya fee membutuhkan persetujuan Admin sebelum QR code dapat dipindai di pintu masuk.

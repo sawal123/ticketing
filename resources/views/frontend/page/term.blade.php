@@ -870,18 +870,47 @@
                 </div>
             @endforeach
 
+            @if (session('term_success'))
+                <div style="padding:14px 18px;border-radius:14px;background:rgba(46,204,113,0.14);border:1px solid rgba(46,204,113,0.4);color:#2ecc71;font-weight:600;margin-bottom:16px;">
+                    {{ session('term_success') }}
+                </div>
+            @endif
+
             <!-- AGREEMENT BAR -->
             <div class="agreement-bar">
                 <div class="agreement-text">
                     <div class="agreement-title">Setuju dengan Syarat & Ketentuan?</div>
                     <div class="agreement-sub">
-                        Dengan mengklik "Saya Setuju", Anda menyatakan telah membaca, memahami, dan menyetujui seluruh
-                        Syarat & Ketentuan yang berlaku.
+                        @auth
+                            @if (!empty($termAcceptance))
+                                Anda telah menyetujui Syarat &amp; Ketentuan pada {{ $termAcceptance->accepted_at->format('d M Y, H:i') }}.
+                            @else
+                                Dengan mengklik "Saya Setuju", Anda menyatakan telah membaca, memahami, dan menyetujui seluruh
+                                Syarat &amp; Ketentuan yang berlaku.
+                            @endif
+                        @else
+                            Silakan masuk ke akun Anda terlebih dahulu untuk menyetujui Syarat &amp; Ketentuan yang berlaku.
+                        @endauth
                     </div>
                 </div>
                 <div class="agreement-actions">
-                    <button class="btn-decline" onclick="decline()">Tolak</button>
-                    <button class="btn-agree" onclick="agree()">✓ Saya Setuju</button>
+                    <button type="button" class="btn-decline" onclick="decline()">Tolak</button>
+                    @auth
+                        @if (!empty($termAcceptance))
+                            <button type="button" class="btn-agree" disabled style="background:linear-gradient(135deg, #2ecc71, #27ae60);cursor:default;opacity:0.95;">
+                                ✓ Sudah Disetujui
+                            </button>
+                        @else
+                            <form action="{{ route('term.accept') }}" method="POST" style="margin:0;">
+                                @csrf
+                                <button type="submit" class="btn-agree">✓ Saya Setuju</button>
+                            </form>
+                        @endif
+                    @else
+                        <a href="{{ route('login') }}" class="btn-agree" style="text-decoration:none;display:inline-flex;align-items:center;">
+                            Sign In untuk Menyetujui
+                        </a>
+                    @endauth
                 </div>
             </div>
 
@@ -963,16 +992,6 @@
         });
 
         // ===== AGREEMENT =====
-        function agree() {
-            const btn = document.querySelector('.btn-agree');
-            btn.textContent = '✓ Disetujui!';
-            btn.style.background = 'linear-gradient(135deg, #2ecc71, #27ae60)';
-
-            setTimeout(() => {
-                alert('Terima kasih! Anda telah menyetujui Syarat & Ketentuan tGoTik.');
-            }, 200);
-        }
-
         function decline() {
             if (confirm(
                     'Apakah Anda yakin ingin menolak Syarat & Ketentuan?\nAnda tidak dapat menggunakan layanan tGoTik tanpa menyetujuinya.'

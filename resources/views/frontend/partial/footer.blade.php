@@ -83,17 +83,20 @@
         <div class="f-col">
             <h5>Platform</h5>
             <a href="{{ url('/') }}">Beranda</a>
-            <a href="#">Event Terbaru</a>
-            <a href="#">Semua Event</a>
-            <a href="#">Kategori</a>
+            <a href="{{ url('/?filter=upcoming') }}">Event Terbaru</a>
+            <a href="{{ url('/search') }}">Semua Event</a>
+            <a href="{{ url('/?filter=promo') }}">Event Promo</a>
+            <a href="{{ route('events.verify') }}">Verifikasi Event Resmi</a>
         </div>
 
         <div class="f-col">
             <h5>Bantuan</h5>
-            <a href="#">Coming Soon</a>
-            {{-- <a href="#">Privasi</a> --}}
-            <a href="{{ url('/term') }}">Syarat & Ketentuan</a>
-            {{-- <a href="{{ url('/contact') }}">Refund Policy</a> --}}
+            <a href="{{ route('orders.lookup') }}">Cek Pesanan &amp; E-Ticket</a>
+            <a href="{{ route('tickets.verify') }}">Cek Keaslian Tiket</a>
+            <a href="{{ route('buyer.help') }}">Pusat Bantuan &amp; FAQ</a>
+            <a href="{{ route('buyer.help') }}#refund">Kebijakan Refund</a>
+            <a href="{{ url('/term') }}">Syarat &amp; Ketentuan</a>
+            <a href="{{ url('/contact') }}">Hubungi Kami</a>
         </div>
     </div>
 </footer>

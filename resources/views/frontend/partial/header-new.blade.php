@@ -15,7 +15,13 @@
             </kbd>
         </button>
 
-        <div class="nav-right">
+        <div class="nav-right" style="display:flex; align-items:center; gap:10px;">
+            <a href="{{ route('orders.lookup') }}" class="nav-service-link" title="Cek Pesanan & Kirim Ulang E-Ticket">
+                <span>Cek Pesanan</span>
+            </a>
+            <a href="{{ route('buyer.help') }}" class="nav-service-link nav-service-link--hide-sm" title="Pusat Bantuan Pembeli">
+                <span>Bantuan</span>
+            </a>
             <button type="button" class="theme-toggle-btn" onclick="toggleGotikTheme()" aria-label="Ganti Tema" title="Ganti Tema">
                 <svg class="theme-icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
@@ -60,12 +66,18 @@
                     <a href="{{ url('/transaksi') }}" class="dropdown-item">
                         <div class="di-icon" style="background:rgba(61,217,196,0.12);">🛒</div>Transaksi
                     </a>
-                    {{-- <a href="#"  class="dropdown-item text-white ">
-                        <div class="di-icon " style="background:rgba(245,200,66,0.12);">🎫</div>Tiket Saya
-                    </a> --}}
-                    {{-- <a href=""  class="dropdown-item  text-white">
-                        <div class="di-icon " style="background:rgba(139,132,168,0.12);">⚙️</div>Pengaturan
-                    </a> --}}
+                    <a href="{{ route('tickets.mine') }}" class="dropdown-item">
+                        <div class="di-icon" style="background:rgba(245,200,66,0.12);">🎫</div>Tiket Saya
+                    </a>
+                    <a href="{{ route('orders.lookup') }}" class="dropdown-item">
+                        <div class="di-icon" style="background:rgba(167,139,250,0.12);">🔍</div>Cek Pesanan
+                    </a>
+                    <a href="{{ route('tickets.verify') }}" class="dropdown-item">
+                        <div class="di-icon" style="background:rgba(46,204,113,0.12);">✅</div>Cek Keaslian Tiket
+                    </a>
+                    <a href="{{ route('buyer.help') }}" class="dropdown-item">
+                        <div class="di-icon" style="background:rgba(46,204,113,0.12);">💬</div>Pusat Bantuan
+                    </a>
 
                     <div class="dropdown-sep"></div>
                     <form action="{{ route('logout') }}" method="post" style="margin:0;">
@@ -87,6 +99,12 @@
             </kbd>
         </button>
         <div class="nav-right" style="display:flex; align-items:center; gap:10px;">
+            <a href="{{ route('orders.lookup') }}" class="nav-service-link" title="Cek Pesanan & Kirim Ulang E-Ticket">
+                <span>Cek Pesanan</span>
+            </a>
+            <a href="{{ route('buyer.help') }}" class="nav-service-link nav-service-link--hide-sm" title="Pusat Bantuan Pembeli">
+                <span>Bantuan</span>
+            </a>
             <button type="button" class="theme-toggle-btn" onclick="toggleGotikTheme()" aria-label="Ganti Tema" title="Ganti Tema">
                 <svg class="theme-icon-dark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
@@ -237,6 +255,34 @@
 .theme-toggle-btn svg {
     width: 18px;
     height: 18px;
+}
+.nav-service-link {
+    display: inline-flex;
+    align-items: center;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 50px;
+    border: 1px solid var(--border, rgba(108, 92, 231, 0.2));
+    background: var(--surface2, #1a1530);
+    color: var(--text, #f0ecff);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: all 0.2s ease;
+}
+.nav-service-link:hover {
+    border-color: rgba(108, 92, 231, 0.5);
+    color: var(--accent, #a78bfa);
+}
+@media (max-width: 768px) {
+    .nav-service-link--hide-sm {
+        display: none;
+    }
+    .nav-service-link {
+        padding: 0 10px;
+        font-size: 12px;
+        height: 34px;
+    }
 }
 [data-theme="light"] .nav-search-trigger {
     background: #ffffff;

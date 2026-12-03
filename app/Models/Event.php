@@ -17,6 +17,10 @@ class Event extends Model
 
     public const REGISTRATION_MODE_TEAM = 'team';
 
+    public const CASH_FEE_MODE_GLOBAL = 'global';
+
+    public const CASH_FEE_MODE_MANUAL = 'manual';
+
     public const REGISTRATION_MODES = [
         self::REGISTRATION_MODE_TICKETING,
         self::REGISTRATION_MODE_INDIVIDUAL,
@@ -48,6 +52,7 @@ class Event extends Model
         'registration_mode',
         'team_min_members',
         'team_max_members',
+        'cash_fee_mode',
         'cash_fee_fixed',
         'cash_fee_percent',
     ];
@@ -60,10 +65,58 @@ class Event extends Model
         'cash_fee_percent' => 'decimal:2',
     ];
 
+    public function effectiveCashFeeConfig(): array
+    {
+        $mode = $this->cash_fee_mode;
+
+        if ($mode === null) {
+            $hasEventManualFee = (int) ($this->cash_fee_fixed ?? 0) > 0 || (float) ($this->cash_fee_percent ?? 0) > 0;
+            $mode = $hasEventManualFee ? self::CASH_FEE_MODE_MANUAL : self::CASH_FEE_MODE_GLOBAL;
+        }
+
+        if ($mode === self::CASH_FEE_MODE_MANUAL) {
+            return [
+                'mode' => self::CASH_FEE_MODE_MANUAL,
+                'fixed' => max(0, (int) ($this->cash_fee_fixed ?? 0)),
+                'percent' => max(0.0, (float) ($this->cash_fee_percent ?? 0)),
+            ];
+        }
+
+        $global = self::globalCashMasterConfig();
+
+        return [
+            'mode' => self::CASH_FEE_MODE_GLOBAL,
+            'fixed' => $global['fixed'],
+            'percent' => $global['percent'],
+        ];
+    }
+
+    public static function globalCashMasterConfig(): array
+    {
+        try {
+            if (! Schema::hasTable('landings') || ! Schema::hasColumn('landings', 'default_cash_fee_fixed')) {
+                return ['active' => true, 'fixed' => 0, 'percent' => 0.0];
+            }
+
+            $landing = Landing::query()
+                ->select(['default_cash_fee_fixed', 'default_cash_fee_percent', 'cash_payment_active'])
+                ->first();
+
+            return [
+                'active' => $landing ? (bool) ($landing->cash_payment_active ?? true) : true,
+                'fixed' => max(0, (int) ($landing->default_cash_fee_fixed ?? 0)),
+                'percent' => max(0.0, (float) ($landing->default_cash_fee_percent ?? 0)),
+            ];
+        } catch (\Throwable) {
+            return ['active' => true, 'fixed' => 0, 'percent' => 0.0];
+        }
+    }
+
     public function calculateCashFee(int $subtotal): int
     {
-        $fixed = (int) ($this->cash_fee_fixed ?? 0);
-        $percent = (float) ($this->cash_fee_percent ?? 0);
+        $config = $this->effectiveCashFeeConfig();
+        $fixed = $config['fixed'];
+        $percent = $config['percent'];
         $percentAmount = $percent > 0 ? (int) round(($percent / 100) * $subtotal) : 0;
 
         return max(0, $fixed + $percentAmount);

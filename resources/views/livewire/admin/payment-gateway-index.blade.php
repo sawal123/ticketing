@@ -128,6 +128,41 @@
                 {{ $gateways->links('components.admin.pagination') }}
             </x-slot>
         </x-admin.table>
+
+        <!-- Master Global Pembayaran Tunai (Cash POS) -->
+        <x-admin.card title="Master Global Pembayaran Tunai (Cash POS)">
+            <form wire:submit="saveCashMaster" class="space-y-4">
+                <p class="text-sm text-slate-600 dark:text-slate-300">
+                    Atur biaya layanan default untuk transaksi tunai (Cash POS) yang berlaku secara global bagi semua event yang menggunakan mode <strong>Ikut Default Global</strong>.
+                </p>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end">
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Biaya Tetap Default (Rp)</label>
+                        <input type="number" min="0" wire:model="defaultCashFeeFixed" placeholder="0"
+                            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                        @error('defaultCashFeeFixed') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Biaya Persentase Default (%)</label>
+                        <input type="number" step="0.01" min="0" max="100" wire:model="defaultCashFeePercent" placeholder="0"
+                            class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                        @error('defaultCashFeePercent') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                    </div>
+                    <div class="flex items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-600 px-4 py-2.5 bg-slate-50 dark:bg-slate-700/50">
+                        <span class="text-sm font-semibold text-slate-700 dark:text-slate-200">Status Tunai Global</span>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" wire:model="cashPaymentActive" class="sr-only peer">
+                            <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer dark:bg-slate-600 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                        </label>
+                    </div>
+                </div>
+                <div class="flex justify-end pt-1">
+                    <x-admin.button type="submit" variant="primary" loadingTarget="saveCashMaster">
+                        Simpan Master Tunai
+                    </x-admin.button>
+                </div>
+            </form>
+        </x-admin.card>
     </div>
 
     <!-- Create/Edit Modal -->
