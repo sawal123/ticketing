@@ -82,6 +82,12 @@ class EventDetail extends Component
 
     public $paymentOtpEnabled = false;
 
+    public $cashFeeMode = 'global';
+
+    public $globalCashFeeFixed = '0';
+
+    public $globalCashFeePercent = '0';
+
     public $cashFeeFixed = '0';
 
     public $cashFeePercent = '0';
@@ -373,6 +379,14 @@ class EventDetail extends Component
 
         $event = $this->getCurrentEventModel();
         $this->paymentOtpEnabled = (bool) $event->payment_otp_enabled;
+        $globalCash = Event::globalCashMasterConfig();
+        $this->globalCashFeeFixed = (string) $globalCash['fixed'];
+        $this->globalCashFeePercent = (string) $globalCash['percent'];
+        $this->cashFeeMode = in_array($event->cash_fee_mode, [Event::CASH_FEE_MODE_GLOBAL, Event::CASH_FEE_MODE_MANUAL], true)
+            ? $event->cash_fee_mode
+            : (((int) ($event->cash_fee_fixed ?? 0) > 0 || (float) ($event->cash_fee_percent ?? 0) > 0)
+                ? Event::CASH_FEE_MODE_MANUAL
+                : Event::CASH_FEE_MODE_GLOBAL);
         $this->cashFeeFixed = (string) ((int) ($event->cash_fee_fixed ?? 0));
         $this->cashFeePercent = (string) ((float) ($event->cash_fee_percent ?? 0));
         $event->load(['eventPaymentGateways' => function ($query) {
@@ -608,25 +622,43 @@ class EventDetail extends Component
     {
         $this->authorizePaymentManagement();
 
+        $hasCashFeeModeColumn = Schema::hasColumn('events', 'cash_fee_mode');
+
         $this->validate([
-            'cashFeeFixed' => ['required', 'numeric', 'min:0', 'max:1000000000'],
-            'cashFeePercent' => ['required', 'numeric', 'min:0', 'max:100'],
+            'cashFeeMode' => ['required', 'in:global,manual'],
+            'cashFeeFixed' => [($hasCashFeeModeColumn && $this->cashFeeMode === 'global') ? 'nullable' : 'required', 'numeric', 'min:0', 'max:1000000000'],
+            'cashFeePercent' => [($hasCashFeeModeColumn && $this->cashFeeMode === 'global') ? 'nullable' : 'required', 'numeric', 'min:0', 'max:100'],
         ]);
 
         $event = $this->getCurrentEventModel();
         $actor = Auth::user();
         abort_unless($actor, 403);
 
-        DB::transaction(function () use ($event) {
+        DB::transaction(function () use ($event, $hasCashFeeModeColumn) {
             $event = Event::query()->lockForUpdate()->findOrFail($event->id);
+            if (! $hasCashFeeModeColumn) {
+                $event->update([
+                    'cash_fee_fixed' => (int) $this->cashFeeFixed,
+                    'cash_fee_percent' => (float) $this->cashFeePercent,
+                ]);
+
+                return;
+            }
+
             $event->update([
-                'cash_fee_fixed' => (int) $this->cashFeeFixed,
-                'cash_fee_percent' => (float) $this->cashFeePercent,
+                'cash_fee_mode' => $this->cashFeeMode,
+                'cash_fee_fixed' => $this->cashFeeMode === Event::CASH_FEE_MODE_MANUAL ? (int) $this->cashFeeFixed : 0,
+                'cash_fee_percent' => $this->cashFeeMode === Event::CASH_FEE_MODE_MANUAL ? (float) $this->cashFeePercent : 0,
             ]);
         });
 
-        $this->cashFeeFixed = (string) (int) $this->cashFeeFixed;
-        $this->cashFeePercent = (string) (float) $this->cashFeePercent;
+        if ($hasCashFeeModeColumn && $this->cashFeeMode === Event::CASH_FEE_MODE_GLOBAL) {
+            $this->cashFeeFixed = '0';
+            $this->cashFeePercent = '0';
+        } else {
+            $this->cashFeeFixed = (string) (int) $this->cashFeeFixed;
+            $this->cashFeePercent = (string) (float) $this->cashFeePercent;
+        }
 
         session()->flash('message', 'Pengaturan biaya layanan transaksi tunai (cash) berhasil disimpan.');
     }

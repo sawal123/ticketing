@@ -17,6 +17,15 @@ class Landing extends Model
         'nodata_image',
         'nodata_title',
         'nodata_subtitle',
+        'default_cash_fee_fixed',
+        'default_cash_fee_percent',
+        'cash_payment_active',
+    ];
+
+    protected $casts = [
+        'default_cash_fee_fixed' => 'integer',
+        'default_cash_fee_percent' => 'decimal:2',
+        'cash_payment_active' => 'boolean',
     ];
 
     public function emptyStateImageUrl(): string
