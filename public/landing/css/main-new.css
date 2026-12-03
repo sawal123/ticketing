@@ -258,7 +258,7 @@ header {
     --slider-radius: 22px;
     --slide-basis: 100%;
     --slide-aspect-ratio: 16 / 9;
-    margin-top: 64px;
+    margin-top: 96px;
     width: min(100% - 32px, 1440px);
     margin-inline: auto;
     padding-bottom: 36px;
