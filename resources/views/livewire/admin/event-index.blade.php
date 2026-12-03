@@ -65,6 +65,11 @@
                         class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border {{ $statusClass }}">
                         {{ ucfirst($event->status) }}
                     </span>
+                    @if(! $event->isVisibleOnLanding())
+                        <span class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600">
+                            Unlisted (Hidden)
+                        </span>
+                    @endif
                 </td>
                 <td class="px-5 py-4 text-center">
                     <div class="flex items-center justify-center gap-2">
@@ -74,6 +79,14 @@
                                 wire:click="openConfirmEventModal('{{ $event->uid }}')"
                                 title="Konfirmasi Event" />
                         @endif
+                        <x-admin.button type="button"
+                            variant="ghost"
+                            size="sm"
+                            icon="{{ $event->isVisibleOnLanding() ? 'globe' : 'eye-off' }}"
+                            wire:click="toggleShowOnLanding('{{ $event->uid }}')"
+                            loadingTarget="toggleShowOnLanding('{{ $event->uid }}')"
+                            class="{{ $event->isVisibleOnLanding() ? 'text-sky-600 dark:text-sky-400' : 'text-amber-600 dark:text-amber-400' }}"
+                            title="{{ $event->isVisibleOnLanding() ? 'Sembunyikan dari Landing' : 'Tampilkan di Landing' }}" />
                         <a href="{{ route('admin.event.detail', $event->uid) }}" wire:navigate title="Informasi Umum">
                             <x-admin.button variant="ghost" size="sm" icon="eye"
                                 class="text-slate-600 dark:text-slate-400" />

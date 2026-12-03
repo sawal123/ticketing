@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Middleware\GlobalDataMiddleware;
 use App\Http\Middleware\LogActivityMiddleware;
 use App\Jobs\sendEmailETransaksi;
+use App\Livewire\Admin\EventIndex;
 use App\Mail\OrderLookupOtpMail;
 use App\Models\Cart;
 use App\Models\Category;
@@ -22,8 +23,10 @@ use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Tests\TestCase;
 
 class LandingBuyerServicesTest extends TestCase
@@ -388,6 +391,56 @@ class LandingBuyerServicesTest extends TestCase
             ->assertSee('Sudah Disetujui');
     }
 
+    public function test_admin_can_hide_event_from_landing_while_keeping_direct_ticket_url_accessible(): void
+    {
+        $admin = $this->createUser(['email' => 'admin-hide@example.com', 'role' => 'admin']);
+        $penyewa = $this->createUser(['email' => 'penyewa-hide@example.com', 'role' => 'penyewa']);
+
+        $publicEvent = $this->createEvent($penyewa, [
+            'event' => 'Konser Publik',
+            'slug' => 'konser-publik',
+            'show_on_landing' => true,
+        ]);
+
+        $testingEvent = $this->createEvent($penyewa, [
+            'event' => 'Event Testing Prod',
+            'slug' => 'event-testing-prod',
+            'show_on_landing' => true,
+        ]);
+
+        // Non-admin cannot toggle show_on_landing
+        $this->actingAs($penyewa);
+        Livewire::test(EventIndex::class)
+            ->call('toggleShowOnLanding', $testingEvent->uid)
+            ->assertForbidden();
+
+        // Admin hides testingEvent from landing
+        $this->actingAs($admin);
+        Livewire::test(EventIndex::class)
+            ->call('toggleShowOnLanding', $testingEvent->uid)
+            ->assertHasNoErrors();
+
+        $testingEvent->refresh();
+        $this->assertFalse($testingEvent->isVisibleOnLanding());
+
+        // Hidden event is excluded from /, /search, and /verifikasi-event
+        $this->get('/')->assertOk()->assertSee('Konser Publik')->assertDontSee('Event Testing Prod');
+        $this->get('/search')->assertOk()->assertSee('Konser Publik')->assertDontSee('Event Testing Prod');
+        $this->get('/verifikasi-event?q=Testing')->assertOk()->assertDontSee('Event Testing Prod');
+
+        // Direct URL /ticket/{slug} remains accessible!
+        $this->get('/ticket/'.$testingEvent->slug)
+            ->assertOk()
+            ->assertSee('Event Testing Prod');
+
+        // Admin can re-enable visibility
+        Livewire::test(EventIndex::class)
+            ->call('toggleShowOnLanding', $testingEvent->uid)
+            ->assertHasNoErrors();
+
+        $this->get('/')->assertOk()->assertSee('Event Testing Prod');
+    }
+
     private function createUser(array $overrides = []): User
     {
         return User::create(array_merge([
@@ -433,6 +486,15 @@ class LandingBuyerServicesTest extends TestCase
             $table->timestamps();
         });
 
+        Schema::create('landings', function (Blueprint $table) {
+            $table->id();
+            $table->string('description')->nullable();
+            $table->string('keyword')->nullable();
+            $table->string('logo')->nullable();
+            $table->string('icon')->nullable();
+            $table->timestamps();
+        });
+
         Schema::create('sliders', function (Blueprint $table) {
             $table->id();
             $table->string('gambar')->nullable();
@@ -452,7 +514,29 @@ class LandingBuyerServicesTest extends TestCase
             $table->string('cover')->nullable();
             $table->string('slug')->unique();
             $table->string('konfirmasi')->default('1');
+            $table->boolean('show_on_landing')->default(true);
             $table->softDeletes();
+            $table->timestamps();
+        });
+
+        Schema::create('talent', function (Blueprint $table) {
+            $table->id();
+            $table->string('uid')->nullable();
+            $table->string('talent')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('fasilitas', function (Blueprint $table) {
+            $table->id();
+            $table->string('uid')->nullable();
+            $table->string('fasilitas')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('event_fasilitas', function (Blueprint $table) {
+            $table->id();
+            $table->string('event_uid');
+            $table->unsignedBigInteger('fasilitas_id');
             $table->timestamps();
         });
 

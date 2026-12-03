@@ -3,6 +3,8 @@
 namespace App\Livewire\Admin;
 
 use App\Models\Event;
+use App\Services\Events\EventActivationGuardService;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -12,7 +14,9 @@ class EventIndex extends Component
     use WithPagination;
 
     public $search = '';
+
     public ?string $confirmingEventUid = null;
+
     public ?string $confirmingEventName = null;
 
     protected $updatesQueryString = ['search'];
@@ -31,7 +35,7 @@ class EventIndex extends Component
                 $event->save();
             } else {
                 try {
-                    app(\App\Services\Events\EventActivationGuardService::class)
+                    app(EventActivationGuardService::class)
                         ->activateForEvent($event, (string) auth()->user()?->uid, true);
                 } catch (\Throwable $e) {
                     session()->flash('error', $e->getMessage());
@@ -55,7 +59,7 @@ class EventIndex extends Component
         }
 
         try {
-            app(\App\Services\Events\EventActivationGuardService::class)
+            app(EventActivationGuardService::class)
                 ->activateForEvent($event, (string) auth()->user()?->uid, true);
         } catch (\Throwable $e) {
             session()->flash('error', $e->getMessage());
@@ -90,11 +94,28 @@ class EventIndex extends Component
         $this->dispatch('close-modal', name: 'confirm-event-modal');
     }
 
+    public function toggleShowOnLanding(string $uid): void
+    {
+        $actor = Auth::user();
+        abort_unless($actor && strtolower((string) $actor->role) === 'admin', 403);
+
+        $event = Event::where('uid', $uid)->firstOrFail();
+        $event->show_on_landing = ! $event->isVisibleOnLanding();
+        $event->save();
+
+        session()->flash(
+            'message',
+            $event->show_on_landing
+                ? "Event \"{$event->event}\" ditampilkan di halaman landing."
+                : "Event \"{$event->event}\" disembunyikan dari halaman landing (URL langsung tetap dapat diakses)."
+        );
+    }
+
     public function render()
     {
         $events = Event::query()
             ->when($this->search, function ($query) {
-                $query->where('event', 'like', '%' . $this->search . '%');
+                $query->where('event', 'like', '%'.$this->search.'%');
             })
             ->leftJoin('carts', function ($join) {
                 $join->on('events.uid', '=', 'carts.event_uid')
@@ -123,7 +144,7 @@ class EventIndex extends Component
             ->paginate(10);
 
         return view('livewire.admin.event-index', [
-            'events' => $events
+            'events' => $events,
         ])->layout('admin.layout', ['title' => 'Manajemen Event']);
     }
 }

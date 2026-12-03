@@ -22,6 +22,7 @@ class BuyerHelpController extends Controller
         if ($queryText !== '') {
             $results = Event::with('user')
                 ->where('konfirmasi', '1')
+                ->visibleOnLanding()
                 ->where(function ($q) use ($queryText) {
                     $q->where('event', 'LIKE', "%{$queryText}%")
                         ->orWhere('slug', 'LIKE', "%{$queryText}%")
