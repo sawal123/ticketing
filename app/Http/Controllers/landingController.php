@@ -9,35 +9,84 @@ use App\Models\Harga;
 use App\Models\Landing;
 use App\Models\Slider;
 use App\Models\Term;
+use App\Models\TermAcceptance;
 use App\Services\Partners\PartnerReferralService;
 use App\Services\Tickets\CartOwnershipService;
+use App\Services\Tickets\GateTokenService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\URL;
 
 class landingController extends Controller
 {
-    public function home()
+    public function home(Request $request)
     {
-        // AJAIBNYA ELOQUENT: Cukup panggil with(['harga', 'user'])
-        // Tidak perlu lagi join manual ke tabel users!
-        $events = Event::with(['harga' => function ($query) {
+        $activeCategory = trim((string) $request->query('kategori', ''));
+        $activeFilter = trim((string) $request->query('filter', 'all'));
+
+        $categories = Category::orderBy('name')->get();
+
+        $eventsQuery = Event::with(['harga' => function ($query) {
             $query->where('status', 'active')->orderByRaw('CAST(harga AS UNSIGNED) ASC');
         }, 'hargas' => function ($query) {
             $query->where('status', 'active');
-        }, 'user'])
-            ->where('konfirmasi', '1')
+        }, 'user', 'category'])
+            ->where('konfirmasi', '1');
+
+        if ($activeCategory !== '') {
+            $eventsQuery->whereHas('category', function ($q) use ($activeCategory) {
+                $q->where('slug', $activeCategory);
+            });
+        }
+
+        if ($activeFilter === 'promo') {
+            $eventsQuery->whereHas('hargas', function ($q) {
+                $q->where('status', 'active')
+                    ->where('is_promo', true)
+                    ->where('promo_value', '>', 0);
+            });
+        } elseif ($activeFilter === 'upcoming') {
+            $eventsQuery->where('status', '!=', 'close')
+                ->whereDate('tanggal', '>=', now()->toDateString());
+        }
+
+        $events = $eventsQuery
+            ->orderByRaw("CASE WHEN status = 'close' THEN 1 ELSE 0 END ASC")
             ->orderBy('created_at', 'desc')
             ->take(9)
             ->get();
 
         $slide = Slider::all();
 
-        // Saya hapus $harga global di sini karena biasanya harga itu nempel per-event.
-        // Jika view kamu masih butuh $harga global, bisa dikembalikan.
+        $ownershipService = app(CartOwnershipService::class);
+        $pendingCart = null;
+        if (Auth::check()) {
+            $pendingCart = Cart::with('event')
+                ->where('user_uid', Auth::user()->uid)
+                ->whereIn('status', [Cart::STATUS_UNPAID, 'unpaid', Cart::STATUS_RESERVED, Cart::STATUS_PENDING, 'pending'])
+                ->where(function ($query) {
+                    $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
+                })
+                ->latest('id')
+                ->first();
+        } else {
+            $pendingCart = $ownershipService->activeGuestCart($request);
+            if ($pendingCart) {
+                $pendingCart->loadMissing('event');
+            }
+        }
+        $pendingCartUrl = $pendingCart ? $ownershipService->detailUrl($pendingCart) : null;
+
         return view('frontend.page.home', [
             'title' => 'Tiket',
             'events' => $events,
             'slide' => $slide,
+            'categories' => $categories,
+            'activeCategory' => $activeCategory,
+            'activeFilter' => $activeFilter,
+            'pendingCart' => $pendingCart,
+            'pendingCartUrl' => $pendingCartUrl,
         ]);
     }
 
@@ -189,15 +238,84 @@ class landingController extends Controller
     public function term()
     {
         $term = Term::all();
+        $termAcceptance = Auth::check()
+            ? TermAcceptance::where('user_uid', Auth::user()->uid)->first()
+            : null;
 
         return view('frontend.page.term', [
             'title' => 'Term and Condition',
             'term' => $term,
+            'termAcceptance' => $termAcceptance,
         ]);
+    }
+
+    public function acceptTerm(Request $request)
+    {
+        $user = Auth::user();
+
+        TermAcceptance::updateOrCreate(
+            ['user_uid' => $user->uid],
+            [
+                'accepted_at' => now(),
+                'ip_address' => $request->ip(),
+                'user_agent' => substr((string) $request->userAgent(), 0, 255),
+            ]
+        );
+
+        return redirect('/term')->with('term_success', 'Terima kasih! Persetujuan Syarat & Ketentuan Anda telah tersimpan.');
     }
 
     public function contact()
     {
         return view('frontend.page.contact', ['title' => 'Contact']);
+    }
+
+    public function myTickets()
+    {
+        $user = Auth::user();
+        $gateTokens = app(GateTokenService::class);
+
+        $tickets = Cart::with(['event', 'hargaCarts'])
+            ->where('user_uid', $user->uid)
+            ->where('status', Cart::STATUS_SUCCESS)
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(function (Cart $cart) use ($gateTokens) {
+                $cart->total_quantity = $cart->hargaCarts->sum('quantity');
+                $cart->signed_ticket_url = null;
+
+                if ($cart->payment_type !== 'cash') {
+                    try {
+                        if ($gateTokens->ensureTicketAccessReady($cart)) {
+                            $cart->refresh();
+                        }
+                        if ($cart->gate_token_hash) {
+                            $cart->signed_ticket_url = URL::signedRoute('online.ticket.show', [
+                                'uid' => $cart->uid,
+                                'gate_access' => $gateTokens->ticketAccessProof($cart),
+                            ]);
+                        }
+                    } catch (\Throwable) {
+                        $cart->signed_ticket_url = null;
+                    }
+                }
+
+                return $cart;
+            });
+
+        $today = now()->startOfDay();
+        [$upcomingTickets, $pastTickets] = $tickets->partition(function (Cart $cart) use ($today) {
+            $isUsed = (bool) $cart->scanned_at || (string) $cart->konfirmasi === '1';
+            $eventDate = $cart->event?->tanggal ? Carbon::parse($cart->event->tanggal) : null;
+            $isExpiredEvent = $eventDate && $eventDate->lt($today);
+
+            return ! $isUsed && ! $isExpiredEvent;
+        });
+
+        return view('frontend.page.transaksi.my-tickets', [
+            'title' => 'Tiket Saya',
+            'upcomingTickets' => $upcomingTickets->values(),
+            'pastTickets' => $pastTickets->values(),
+        ]);
     }
 }
