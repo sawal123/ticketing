@@ -180,19 +180,21 @@
             </style>
 
             <!-- DESCRIPTION -->
-            <div class="section-block">
-                <div class="section-label">Deskripsi</div>
+            @if (filled(trim(strip_tags((string) ($ticket->deskripsi ?? '')))))
+                <div class="section-block">
+                    <div class="section-label">Deskripsi</div>
 
 
-                <div class="description-text" id="descText">
-                    {!! $ticket->deskripsi !!}
+                    <div class="description-text" id="descText">
+                        {!! $ticket->deskripsi !!}
+                    </div>
+
+
+                    <button class="read-more" id="readMoreBtn" onclick="toggleDescription()">
+                        Baca Selengkapnya ↓
+                    </button>
                 </div>
-
-
-                <button class="read-more" id="readMoreBtn" onclick="toggleDescription()">
-                    Baca Selengkapnya ↓
-                </button>
-            </div>
+            @endif
 
             {{-- <p class="description-highlight">
                 PURNAMA BERSANTAI 2026 is back — we won't stop, we will continue the journey to be your favorite
@@ -200,26 +202,28 @@
             </p> --}}
 
             <!-- TALENT -->
-            <div class="talent-section">
-                <div class="section-label">Lineup Talent</div>
-                <div class="talent-grid">
-                    @foreach ($tickets as $talent)
-                        <div class="talent-card">
-                            <img src="{{ asset('/storage/talent/' . $talent->gambar) }}" class="talent-avatar"
-                                style="width: 100px; height:100px; object-fit: cover" alt="{{ $talent->talent }}">
+            @if (!empty($tickets) && $tickets->count() > 0)
+                <div class="talent-section">
+                    <div class="section-label">Lineup Talent</div>
+                    <div class="talent-grid">
+                        @foreach ($tickets as $talent)
+                            <div class="talent-card">
+                                <img src="{{ asset('/storage/talent/' . $talent->gambar) }}" class="talent-avatar"
+                                    style="width: 100px; height:100px; object-fit: cover" alt="{{ $talent->talent }}">
 
-                            <div>
-                                <div class="talent-name">{{ $talent->talent }}</div>
-                                {{-- <div class="talent-tag">Pop · Indie</div> --}}
+                                <div>
+                                    <div class="talent-name">{{ $talent->talent }}</div>
+                                    {{-- <div class="talent-tag">Pop · Indie</div> --}}
+                                </div>
                             </div>
-                        </div>
-                    @endforeach
+                        @endforeach
 
 
+                    </div>
                 </div>
-            </div>
+            @endif
 
-            @if ($ticket->fasilitas->count() > 0)
+            @if ($ticket->fasilitas && $ticket->fasilitas->count() > 0)
                 <!-- FASILITAS -->
                 <div class="talent-section" style="margin-top: 32px;">
                     <div class="section-label">Fasilitas Event</div>
