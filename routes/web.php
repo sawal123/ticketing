@@ -25,6 +25,7 @@ use App\Http\Controllers\EventWaitlistController;
 use App\Http\Controllers\landingController;
 use App\Http\Controllers\MarketingGuideController;
 use App\Http\Controllers\OrderLookupController;
+use App\Http\Controllers\OrganizerPartnershipController;
 use App\Http\Controllers\PartnerPortalController;
 use App\Http\Controllers\PenarikanTransferProofController;
 use App\Http\Controllers\Penyewa\AddController as PenyewaAddController;
@@ -50,6 +51,7 @@ use App\Livewire\Admin\FasilitasIndex;
 use App\Livewire\Admin\MarketingGuideContentEditor;
 use App\Livewire\Admin\MarketingGuideIndex;
 use App\Livewire\Admin\MonitoringIndex;
+use App\Livewire\Admin\OrganizerApplicationIndex;
 use App\Livewire\Admin\PaymentGatewayIndex;
 use App\Livewire\Admin\PenarikanIndex;
 use App\Livewire\Admin\PenyewaDetail;
@@ -129,6 +131,10 @@ Route::get('/term', [landingController::class, 'term']);
 Route::get('/contact', [landingController::class, 'contact']);
 Route::get('/bantuan', [BuyerHelpController::class, 'index'])->name('buyer.help');
 Route::get('/verifikasi-event', [BuyerHelpController::class, 'verifyEvent'])->name('events.verify');
+Route::get('/jual-tiket', [OrganizerPartnershipController::class, 'index'])->name('organizer.partnership');
+Route::post('/jual-tiket', [OrganizerPartnershipController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('organizer.partnership.store');
 Route::get('/cek-tiket', [TicketAuthenticityController::class, 'index'])->name('tickets.verify');
 Route::post('/cek-tiket', [TicketAuthenticityController::class, 'verify'])
     ->middleware('throttle:15,1')
@@ -311,6 +317,7 @@ Route::prefix('admin')
         // =========================================================
         Route::get('/', DashboardDemo::class)->name('admin');
         Route::get('/event', EventIndex::class)->name('admin.event');
+        Route::get('/pengajuan-event', OrganizerApplicationIndex::class)->name('admin.organizer-applications');
         Route::get('/event/{uid}', EventDetail::class)->name('admin.event.detail');
         Route::get('/event/{uid}/review/bank-book', [AdminEventReviewFileController::class, 'bankBook'])
             ->name('admin.event.review.bank-book');

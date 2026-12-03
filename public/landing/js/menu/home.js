@@ -106,10 +106,37 @@ if (slider) {
         updateDots();
     };
 
+    const normalizeBoundary = () => {
+        if (originalCount <= 1) {
+            return;
+        }
+
+        if (currentIndex >= originalCount + cloneCount) {
+            currentIndex = cloneCount + ((currentIndex - cloneCount) % originalCount);
+            setTransform(false);
+        } else if (currentIndex < cloneCount) {
+            currentIndex = cloneCount + (((currentIndex - cloneCount) % originalCount + originalCount) % originalCount);
+            setTransform(false);
+        }
+    };
+
     function stepTo(index) {
         currentIndex = index;
         setTransform(true);
         updateDots();
+    }
+
+    function stepBy(delta) {
+        if (originalCount <= 1) {
+            return;
+        }
+
+        if (currentIndex >= originalCount + cloneCount || currentIndex < cloneCount) {
+            normalizeBoundary();
+            void track.offsetWidth;
+        }
+
+        stepTo(currentIndex + delta);
     }
 
     function restartAutoplay() {
@@ -122,11 +149,15 @@ if (slider) {
         }
 
         timer = window.setInterval(() => {
-            stepTo(currentIndex + 1);
+            if (document.hidden) {
+                return;
+            }
+            stepBy(1);
         }, autoplayDelay);
     }
 
     function goTo(index) {
+        normalizeBoundary();
         stepTo(index + cloneCount);
         restartAutoplay();
     }
@@ -141,22 +172,27 @@ if (slider) {
     }
 
     prevBtn?.addEventListener("click", () => {
-        stepTo(currentIndex - 1);
+        stepBy(-1);
         restartAutoplay();
     });
 
     nextBtn?.addEventListener("click", () => {
-        stepTo(currentIndex + 1);
+        stepBy(1);
         restartAutoplay();
     });
 
-    track.addEventListener("transitionend", () => {
-        if (currentIndex >= originalCount + cloneCount) {
-            currentIndex -= originalCount;
-            setTransform(false);
-        } else if (currentIndex < cloneCount) {
-            currentIndex += originalCount;
-            setTransform(false);
+    track.addEventListener("transitionend", (event) => {
+        if (event.target !== track || event.propertyName !== "transform") {
+            return;
+        }
+
+        normalizeBoundary();
+    });
+
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+            normalizeBoundary();
+            restartAutoplay();
         }
     });
 
@@ -174,7 +210,7 @@ if (slider) {
     viewport?.addEventListener("touchend", (event) => {
         const diff = startX - event.changedTouches[0].clientX;
         if (Math.abs(diff) > 40) {
-            stepTo(currentIndex + (diff > 0 ? 1 : -1));
+            stepBy(diff > 0 ? 1 : -1);
             restartAutoplay();
         }
     });

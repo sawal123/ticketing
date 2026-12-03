@@ -54,8 +54,20 @@
         color: var(--text);
     }
     .help-quick-icon {
-        font-size: 22px;
-        margin-bottom: 10px;
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: rgba(108, 92, 231, 0.14);
+        color: var(--accent);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 12px;
+    }
+    .help-quick-icon svg {
+        width: 20px;
+        height: 20px;
+        stroke-width: 1.9;
     }
     .help-section {
         background: var(--bg2);
@@ -131,22 +143,22 @@
 
         <div class="help-quick-grid">
             <a href="{{ route('orders.lookup') }}" class="help-quick-card">
-                <div class="help-quick-icon">🔍</div>
+                <div class="help-quick-icon"><i data-lucide="search"></i></div>
                 <div style="font-weight:700;margin-bottom:4px;">Cek Pesanan &amp; E-Ticket</div>
                 <div style="font-size:13px;color:var(--muted);">Lacak status bayar &amp; kirim ulang E-Ticket via OTP email.</div>
             </a>
             <a href="{{ route('tickets.verify') }}" class="help-quick-card">
-                <div class="help-quick-icon">✅</div>
+                <div class="help-quick-icon"><i data-lucide="badge-check"></i></div>
                 <div style="font-weight:700;margin-bottom:4px;">Cek Keaslian Tiket</div>
                 <div style="font-size:13px;color:var(--muted);">Verifikasi QR Code atau kode manual tiket sebelum transaksi.</div>
             </a>
             <a href="{{ route('events.verify') }}" class="help-quick-card">
-                <div class="help-quick-icon">🛡️</div>
+                <div class="help-quick-icon"><i data-lucide="shield-check"></i></div>
                 <div style="font-weight:700;margin-bottom:4px;">Verifikasi Event Resmi</div>
                 <div style="font-size:13px;color:var(--muted);">Pastikan event &amp; penyelenggara terdaftar resmi di GoTik.</div>
             </a>
             <a href="{{ url('/contact') }}" class="help-quick-card">
-                <div class="help-quick-icon">💬</div>
+                <div class="help-quick-icon"><i data-lucide="message-circle"></i></div>
                 <div style="font-weight:700;margin-bottom:4px;">Hubungi Layanan CS</div>
                 <div style="font-size:13px;color:var(--muted);">Butuh bantuan langsung? Hubungi tim support kami.</div>
             </a>
