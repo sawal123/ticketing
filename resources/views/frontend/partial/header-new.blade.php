@@ -15,7 +15,10 @@
             </kbd>
         </button>
 
-        <div class="nav-right" style="display:flex; align-items:center; gap:10px;">
+        <div class="nav-right" style="display:flex; align-items:center; gap:8px;">
+            <a href="{{ route('organizer.partnership') }}" class="nav-service-link nav-service-link--cta" title="Kerja Sama Penjualan Tiket Event">
+                <span>Jual Tiket Kamu!</span>
+            </a>
             <a href="{{ route('orders.lookup') }}" class="nav-service-link" title="Cek Pesanan & Kirim Ulang E-Ticket">
                 <span>Cek Pesanan</span>
             </a>
@@ -78,6 +81,9 @@
                     <a href="{{ route('buyer.help') }}" class="dropdown-item">
                         <div class="di-icon" style="background:rgba(46,204,113,0.12);">💬</div>Pusat Bantuan
                     </a>
+                    <a href="{{ route('organizer.partnership') }}" class="dropdown-item">
+                        <div class="di-icon" style="background:rgba(245,200,66,0.12);">🤝</div>Jual Tiket Kamu!
+                    </a>
 
                     <div class="dropdown-sep"></div>
                     <form action="{{ route('logout') }}" method="post" style="margin:0;">
@@ -98,7 +104,10 @@
                 <span class="kbd-label">Ctrl K</span>
             </kbd>
         </button>
-        <div class="nav-right" style="display:flex; align-items:center; gap:10px;">
+        <div class="nav-right" style="display:flex; align-items:center; gap:8px;">
+            <a href="{{ route('organizer.partnership') }}" class="nav-service-link nav-service-link--cta" title="Kerja Sama Penjualan Tiket Event">
+                <span>Jual Tiket Kamu!</span>
+            </a>
             <a href="{{ route('orders.lookup') }}" class="nav-service-link" title="Cek Pesanan & Kirim Ulang E-Ticket">
                 <span>Cek Pesanan</span>
             </a>
@@ -133,6 +142,36 @@
     @endif
 
 </header>
+
+<div class="mobile-bottom-nav" role="navigation" aria-label="Navigasi Mobile">
+    <a href="{{ url('/') }}" class="mbn-item {{ request()->is('/') ? 'is-active' : '' }}">
+        <i data-lucide="home" class="mbn-icon"></i>
+        <span class="mbn-label">Beranda</span>
+    </a>
+    <a href="{{ route('organizer.partnership') }}" class="mbn-item {{ request()->routeIs('organizer.partnership') ? 'is-active' : '' }}">
+        <i data-lucide="handshake" class="mbn-icon"></i>
+        <span class="mbn-label">Jual Tiket</span>
+    </a>
+    <a href="{{ route('orders.lookup') }}" class="mbn-item {{ request()->routeIs('orders.lookup') ? 'is-active' : '' }}">
+        <i data-lucide="search" class="mbn-icon"></i>
+        <span class="mbn-label">Pesanan</span>
+    </a>
+    <a href="{{ route('buyer.help') }}" class="mbn-item {{ request()->routeIs('buyer.help') ? 'is-active' : '' }}">
+        <i data-lucide="help-circle" class="mbn-icon"></i>
+        <span class="mbn-label">Bantuan</span>
+    </a>
+    @if ($user)
+        <a href="{{ route('tickets.mine') }}" class="mbn-item {{ request()->routeIs('tickets.mine') ? 'is-active' : '' }}">
+            <i data-lucide="ticket" class="mbn-icon"></i>
+            <span class="mbn-label">Tiket Saya</span>
+        </a>
+    @else
+        <a href="{{ url('/login') }}" class="mbn-item {{ request()->is('login') ? 'is-active' : '' }}">
+            <i data-lucide="user" class="mbn-icon"></i>
+            <span class="mbn-label">Sign In</span>
+        </a>
+    @endif
+</div>
 
 <!-- SEARCH MODAL -->
 <div id="searchModal" class="search-modal" aria-hidden="true" style="display:none;">
@@ -274,14 +313,94 @@
     border-color: rgba(108, 92, 231, 0.5);
     color: var(--accent, #a78bfa);
 }
-@media (max-width: 768px) {
-    .nav-service-link--hide-sm {
-        display: none;
+.nav-service-link--cta {
+    background: linear-gradient(135deg, #6c5ce7, #8b5cf6);
+    border-color: transparent;
+    color: #ffffff;
+}
+.nav-service-link--cta:hover {
+    color: #ffffff;
+    opacity: 0.92;
+}
+.mobile-bottom-nav {
+    display: none;
+}
+@media (max-width: 960px) {
+    body {
+        padding-bottom: 72px;
     }
-    .nav-service-link {
-        padding: 0 10px;
-        font-size: 12px;
-        height: 34px;
+    header {
+        padding: 0 14px !important;
+        gap: 10px !important;
+    }
+    header .logo {
+        padding-right: 4px !important;
+        flex-shrink: 0;
+    }
+    header .logo img {
+        width: 84px !important;
+    }
+    .nav-search-trigger {
+        flex: 1 1 0% !important;
+        width: 100% !important;
+        min-width: 0 !important;
+        max-width: none !important;
+        height: 40px !important;
+        padding: 0 14px !important;
+    }
+    .nav-search-kbd {
+        display: none !important;
+    }
+    .nav-service-link,
+    .btn-masuk,
+    .nav-avatar-wrap {
+        display: none !important;
+    }
+    .mobile-bottom-nav {
+        display: grid !important;
+        grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+        align-items: center !important;
+        position: fixed !important;
+        top: auto !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100% !important;
+        z-index: 350 !important;
+        height: 64px !important;
+        padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px)) !important;
+        background: var(--header-bg, rgba(13, 11, 20, 0.96)) !important;
+        border-top: 1px solid var(--border, rgba(108, 92, 231, 0.2)) !important;
+        border-bottom: 0 !important;
+        backdrop-filter: blur(14px);
+    }
+    .mbn-item {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 2px;
+        text-decoration: none;
+        color: var(--muted, #8b84a8);
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 4px 2px;
+        border-radius: 10px;
+    }
+    .mbn-item.is-active {
+        color: var(--accent, #a78bfa);
+    }
+    .mbn-icon {
+        width: 20px;
+        height: 20px;
+        stroke-width: 1.9;
+        flex-shrink: 0;
+    }
+    .mbn-label {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 100%;
     }
 }
 [data-theme="light"] .nav-search-trigger {
@@ -299,10 +418,9 @@
     border-color: rgba(108, 92, 231, 0.16);
     color: #171324;
 }
-@media (max-width: 768px) {
-    .nav-search-kbd {
-        display: none !important;
-    }
+[data-theme="light"] .mobile-bottom-nav {
+    background: rgba(255, 255, 255, 0.95);
+    border-top-color: rgba(108, 92, 231, 0.15);
 }
 </style>
 

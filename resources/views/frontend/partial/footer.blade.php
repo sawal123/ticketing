@@ -86,6 +86,7 @@
             <a href="{{ url('/?filter=upcoming') }}">Event Terbaru</a>
             <a href="{{ url('/search') }}">Semua Event</a>
             <a href="{{ url('/?filter=promo') }}">Event Promo</a>
+            <a href="{{ route('organizer.partnership') }}">Jual Tiket Kamu!</a>
             <a href="{{ route('events.verify') }}">Verifikasi Event Resmi</a>
         </div>
 

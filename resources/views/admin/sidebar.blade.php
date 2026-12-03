@@ -37,6 +37,12 @@
             <span class="text-sm font-medium">Event</span>
         </a>
 
+        <a href="{{ route('admin.organizer-applications') }}" wire:navigate
+            class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-all duration-200 {{ request()->routeIs('admin.organizer-applications') ? 'active' : '' }}">
+            <i data-lucide="handshake" class="w-5 h-5 flex-shrink-0"></i>
+            <span class="text-sm font-medium">Pengajuan EO</span>
+        </a>
+
         <a href="{{ route('admin.transaksi') }}" wire:navigate
             class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-all duration-200 {{ request()->routeIs('admin.transaksi') ? 'active' : '' }}">
             <i data-lucide="shopping-cart" class="w-5 h-5 flex-shrink-0"></i>
