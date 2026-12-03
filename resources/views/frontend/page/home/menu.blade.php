@@ -209,7 +209,7 @@
         .card-save-btn {
             position: absolute;
             top: 12px;
-            left: 12px;
+            right: 12px;
             z-index: 3;
             width: 34px;
             height: 34px;
