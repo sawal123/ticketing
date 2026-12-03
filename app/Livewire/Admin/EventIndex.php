@@ -6,6 +6,7 @@ use App\Models\Event;
 use App\Services\Events\EventActivationGuardService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -113,6 +114,29 @@ class EventIndex extends Component
 
     public function render()
     {
+        $hasShowOnLanding = Schema::hasColumn('events', 'show_on_landing');
+
+        $selectColumns = [
+            'events.id',
+            'events.uid',
+            'events.event',
+            'events.cover',
+            'events.tanggal',
+            'events.status',
+            'events.konfirmasi',
+            'events.created_at',
+        ];
+        $groupByColumns = $selectColumns;
+
+        if ($hasShowOnLanding) {
+            $selectColumns[] = 'events.show_on_landing';
+            $groupByColumns[] = 'events.show_on_landing';
+        }
+
+        $selectColumns[] = DB::raw('COUNT(DISTINCT carts.uid) as total_transaksi');
+        $selectColumns[] = DB::raw('SUM(harga_carts.quantity) as total_tiket_terjual');
+        $selectColumns[] = DB::raw('SUM(harga_carts.quantity * harga_carts.harga_ticket) as total_omset');
+
         $events = Event::query()
             ->when($this->search, function ($query) {
                 $query->where('event', 'like', '%'.$this->search.'%');
@@ -126,20 +150,8 @@ class EventIndex extends Component
                 $join->on('carts.uid', '=', 'harga_carts.uid')
                     ->whereNull('harga_carts.deleted_at');
             })
-            ->select(
-                'events.id',
-                'events.uid',
-                'events.event',
-                'events.cover',
-                'events.tanggal',
-                'events.status',
-                'events.konfirmasi',
-                'events.created_at',
-                DB::raw('COUNT(DISTINCT carts.uid) as total_transaksi'),
-                DB::raw('SUM(harga_carts.quantity) as total_tiket_terjual'),
-                DB::raw('SUM(harga_carts.quantity * harga_carts.harga_ticket) as total_omset')
-            )
-            ->groupBy('events.id', 'events.uid', 'events.event', 'events.cover', 'events.tanggal', 'events.status', 'events.konfirmasi', 'events.created_at')
+            ->select($selectColumns)
+            ->groupBy($groupByColumns)
             ->orderBy('events.created_at', 'desc')
             ->paginate(10);
 

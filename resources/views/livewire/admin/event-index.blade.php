@@ -28,7 +28,7 @@
 
     <x-admin.table title="Daftar Event" :headers="['Gambar', 'Nama Event', 'Tiket Terjual', 'Total Omset', 'Status', 'Aksi']" :count="$events->total()">
         @foreach($events as $event)
-            <tr class="table-row-hover transition-colors">
+            <tr class="table-row-hover transition-colors {{ ! $event->isVisibleOnLanding() ? 'bg-amber-500/5' : '' }}">
                 <td class="px-5 py-4 whitespace-nowrap">
                     <img src="{{ asset('storage/cover/' . $event->cover) }}" alt="{{ $event->event }}"
                         class="w-16 h-10 object-cover rounded-lg shadow-sm border border-slate-200 dark:border-slate-700"
@@ -66,8 +66,8 @@
                         {{ ucfirst($event->status) }}
                     </span>
                     @if(! $event->isVisibleOnLanding())
-                        <span class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-600">
-                            Unlisted (Hidden)
+                        <span class="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-700">
+                            Disembunyikan
                         </span>
                     @endif
                 </td>
@@ -80,6 +80,7 @@
                                 title="Konfirmasi Event" />
                         @endif
                         <x-admin.button type="button"
+                            wire:key="toggle-landing-{{ $event->uid }}-{{ $event->isVisibleOnLanding() ? '1' : '0' }}"
                             variant="ghost"
                             size="sm"
                             icon="{{ $event->isVisibleOnLanding() ? 'globe' : 'eye-off' }}"

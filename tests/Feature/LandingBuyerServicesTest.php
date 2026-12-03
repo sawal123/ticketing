@@ -418,7 +418,8 @@ class LandingBuyerServicesTest extends TestCase
         $this->actingAs($admin);
         Livewire::test(EventIndex::class)
             ->call('toggleShowOnLanding', $testingEvent->uid)
-            ->assertHasNoErrors();
+            ->assertHasNoErrors()
+            ->assertSee('Disembunyikan');
 
         $testingEvent->refresh();
         $this->assertFalse($testingEvent->isVisibleOnLanding());
