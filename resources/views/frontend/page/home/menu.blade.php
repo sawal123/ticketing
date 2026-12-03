@@ -182,13 +182,22 @@
     <style>
         .landing-filter-bar {
             display: flex;
-            flex-wrap: wrap;
+            flex-wrap: nowrap;
             gap: 8px;
             margin-bottom: 22px;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none;
+            padding-bottom: 4px;
+        }
+        .landing-filter-bar::-webkit-scrollbar {
+            display: none;
         }
         .lf-chip {
             display: inline-flex;
             align-items: center;
+            flex-shrink: 0;
+            white-space: nowrap;
             height: 36px;
             padding: 0 14px;
             border-radius: 999px;
