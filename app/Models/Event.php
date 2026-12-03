@@ -55,6 +55,7 @@ class Event extends Model
         'cash_fee_mode',
         'cash_fee_fixed',
         'cash_fee_percent',
+        'show_on_landing',
     ];
 
     protected $casts = [
@@ -63,7 +64,22 @@ class Event extends Model
         'team_max_members' => 'integer',
         'cash_fee_fixed' => 'integer',
         'cash_fee_percent' => 'decimal:2',
+        'show_on_landing' => 'boolean',
     ];
+
+    public function scopeVisibleOnLanding($query)
+    {
+        if (Schema::hasColumn('events', 'show_on_landing')) {
+            $query->where('show_on_landing', true);
+        }
+
+        return $query;
+    }
+
+    public function isVisibleOnLanding(): bool
+    {
+        return (bool) ($this->show_on_landing ?? true);
+    }
 
     public function effectiveCashFeeConfig(): array
     {

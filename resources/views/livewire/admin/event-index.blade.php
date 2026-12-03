@@ -28,7 +28,7 @@
 
     <x-admin.table title="Daftar Event" :headers="['Gambar', 'Nama Event', 'Tiket Terjual', 'Total Omset', 'Status', 'Aksi']" :count="$events->total()">
         @foreach($events as $event)
-            <tr class="table-row-hover transition-colors">
+            <tr class="table-row-hover transition-colors {{ ! $event->isVisibleOnLanding() ? 'bg-amber-500/5' : '' }}">
                 <td class="px-5 py-4 whitespace-nowrap">
                     <img src="{{ asset('storage/cover/' . $event->cover) }}" alt="{{ $event->event }}"
                         class="w-16 h-10 object-cover rounded-lg shadow-sm border border-slate-200 dark:border-slate-700"
@@ -65,6 +65,11 @@
                         class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border {{ $statusClass }}">
                         {{ ucfirst($event->status) }}
                     </span>
+                    @if(! $event->isVisibleOnLanding())
+                        <span class="mt-1 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-700">
+                            Disembunyikan
+                        </span>
+                    @endif
                 </td>
                 <td class="px-5 py-4 text-center">
                     <div class="flex items-center justify-center gap-2">
@@ -74,6 +79,15 @@
                                 wire:click="openConfirmEventModal('{{ $event->uid }}')"
                                 title="Konfirmasi Event" />
                         @endif
+                        <x-admin.button type="button"
+                            wire:key="toggle-landing-{{ $event->uid }}-{{ $event->isVisibleOnLanding() ? '1' : '0' }}"
+                            variant="ghost"
+                            size="sm"
+                            icon="{{ $event->isVisibleOnLanding() ? 'globe' : 'eye-off' }}"
+                            wire:click="toggleShowOnLanding('{{ $event->uid }}')"
+                            loadingTarget="toggleShowOnLanding('{{ $event->uid }}')"
+                            class="{{ $event->isVisibleOnLanding() ? 'text-sky-600 dark:text-sky-400' : 'text-amber-600 dark:text-amber-400' }}"
+                            title="{{ $event->isVisibleOnLanding() ? 'Sembunyikan dari Landing' : 'Tampilkan di Landing' }}" />
                         <a href="{{ route('admin.event.detail', $event->uid) }}" wire:navigate title="Informasi Umum">
                             <x-admin.button variant="ghost" size="sm" icon="eye"
                                 class="text-slate-600 dark:text-slate-400" />

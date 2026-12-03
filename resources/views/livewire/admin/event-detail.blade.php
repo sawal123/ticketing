@@ -14,7 +14,14 @@
             </nav>
             <h2 class="text-2xl font-bold text-slate-800 dark:text-white">{{ $event->event }}</h2>
         </div>
-        <div class="flex items-center gap-3">
+        <div class="flex items-center gap-3 flex-wrap">
+            <x-admin.button type="button"
+                variant="{{ $event->isVisibleOnLanding() ? 'secondary' : 'warning' }}"
+                icon="{{ $event->isVisibleOnLanding() ? 'globe' : 'eye-off' }}"
+                wire:click="toggleShowOnLanding"
+                loadingTarget="toggleShowOnLanding">
+                {{ $event->isVisibleOnLanding() ? 'Tampil di Landing' : 'Tersembunyi (Unlisted)' }}
+            </x-admin.button>
             @if($event->konfirmasi === null)
                 <x-admin.button type="button" variant="success" icon="check-circle" loadingTarget="confirmEvent"
                     x-on:click="$dispatch('open-modal', { name: 'confirm-event-modal' })">

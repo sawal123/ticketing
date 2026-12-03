@@ -3,7 +3,10 @@
 namespace App\Livewire\Admin;
 
 use App\Models\Event;
+use App\Services\Events\EventActivationGuardService;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -12,7 +15,9 @@ class EventIndex extends Component
     use WithPagination;
 
     public $search = '';
+
     public ?string $confirmingEventUid = null;
+
     public ?string $confirmingEventName = null;
 
     protected $updatesQueryString = ['search'];
@@ -31,7 +36,7 @@ class EventIndex extends Component
                 $event->save();
             } else {
                 try {
-                    app(\App\Services\Events\EventActivationGuardService::class)
+                    app(EventActivationGuardService::class)
                         ->activateForEvent($event, (string) auth()->user()?->uid, true);
                 } catch (\Throwable $e) {
                     session()->flash('error', $e->getMessage());
@@ -55,7 +60,7 @@ class EventIndex extends Component
         }
 
         try {
-            app(\App\Services\Events\EventActivationGuardService::class)
+            app(EventActivationGuardService::class)
                 ->activateForEvent($event, (string) auth()->user()?->uid, true);
         } catch (\Throwable $e) {
             session()->flash('error', $e->getMessage());
@@ -90,11 +95,51 @@ class EventIndex extends Component
         $this->dispatch('close-modal', name: 'confirm-event-modal');
     }
 
+    public function toggleShowOnLanding(string $uid): void
+    {
+        $actor = Auth::user();
+        abort_unless($actor && strtolower((string) $actor->role) === 'admin', 403);
+
+        $event = Event::where('uid', $uid)->firstOrFail();
+        $event->show_on_landing = ! $event->isVisibleOnLanding();
+        $event->save();
+
+        session()->flash(
+            'message',
+            $event->show_on_landing
+                ? "Event \"{$event->event}\" ditampilkan di halaman landing."
+                : "Event \"{$event->event}\" disembunyikan dari halaman landing (URL langsung tetap dapat diakses)."
+        );
+    }
+
     public function render()
     {
+        $hasShowOnLanding = Schema::hasColumn('events', 'show_on_landing');
+
+        $selectColumns = [
+            'events.id',
+            'events.uid',
+            'events.event',
+            'events.cover',
+            'events.tanggal',
+            'events.status',
+            'events.konfirmasi',
+            'events.created_at',
+        ];
+        $groupByColumns = $selectColumns;
+
+        if ($hasShowOnLanding) {
+            $selectColumns[] = 'events.show_on_landing';
+            $groupByColumns[] = 'events.show_on_landing';
+        }
+
+        $selectColumns[] = DB::raw('COUNT(DISTINCT carts.uid) as total_transaksi');
+        $selectColumns[] = DB::raw('SUM(harga_carts.quantity) as total_tiket_terjual');
+        $selectColumns[] = DB::raw('SUM(harga_carts.quantity * harga_carts.harga_ticket) as total_omset');
+
         $events = Event::query()
             ->when($this->search, function ($query) {
-                $query->where('event', 'like', '%' . $this->search . '%');
+                $query->where('event', 'like', '%'.$this->search.'%');
             })
             ->leftJoin('carts', function ($join) {
                 $join->on('events.uid', '=', 'carts.event_uid')
@@ -105,25 +150,13 @@ class EventIndex extends Component
                 $join->on('carts.uid', '=', 'harga_carts.uid')
                     ->whereNull('harga_carts.deleted_at');
             })
-            ->select(
-                'events.id',
-                'events.uid',
-                'events.event',
-                'events.cover',
-                'events.tanggal',
-                'events.status',
-                'events.konfirmasi',
-                'events.created_at',
-                DB::raw('COUNT(DISTINCT carts.uid) as total_transaksi'),
-                DB::raw('SUM(harga_carts.quantity) as total_tiket_terjual'),
-                DB::raw('SUM(harga_carts.quantity * harga_carts.harga_ticket) as total_omset')
-            )
-            ->groupBy('events.id', 'events.uid', 'events.event', 'events.cover', 'events.tanggal', 'events.status', 'events.konfirmasi', 'events.created_at')
+            ->select($selectColumns)
+            ->groupBy($groupByColumns)
             ->orderBy('events.created_at', 'desc')
             ->paginate(10);
 
         return view('livewire.admin.event-index', [
-            'events' => $events
+            'events' => $events,
         ])->layout('admin.layout', ['title' => 'Manajemen Event']);
     }
 }

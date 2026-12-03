@@ -618,6 +618,23 @@ class EventDetail extends Component
         session()->flash('message', 'Pengaturan OTP pembayaran event berhasil diperbarui.');
     }
 
+    public function toggleShowOnLanding(): void
+    {
+        $actor = Auth::user();
+        abort_unless($actor && strtolower((string) $actor->role) === 'admin', 403);
+
+        $event = $this->getCurrentEventModel();
+        $event->show_on_landing = ! $event->isVisibleOnLanding();
+        $event->save();
+
+        session()->flash(
+            'message',
+            $event->show_on_landing
+                ? 'Event ditampilkan di halaman landing.'
+                : 'Event disembunyikan dari halaman landing (URL langsung tetap dapat diakses).'
+        );
+    }
+
     public function saveCashFeeConfig(): void
     {
         $this->authorizePaymentManagement();

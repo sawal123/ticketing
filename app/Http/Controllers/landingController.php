@@ -32,7 +32,8 @@ class landingController extends Controller
         }, 'hargas' => function ($query) {
             $query->where('status', 'active');
         }, 'user', 'category'])
-            ->where('konfirmasi', '1');
+            ->where('konfirmasi', '1')
+            ->visibleOnLanding();
 
         if ($activeCategory !== '') {
             $eventsQuery->whereHas('category', function ($q) use ($activeCategory) {
@@ -181,7 +182,7 @@ class landingController extends Controller
             $q->where('status', 'active')->orderByRaw('CAST(harga AS UNSIGNED) ASC');
         }, 'hargas' => function ($q) {
             $q->where('status', 'active');
-        }, 'user', 'category'])->where('konfirmasi', '1');
+        }, 'user', 'category'])->where('konfirmasi', '1')->visibleOnLanding();
 
         if ($search !== null && $search !== '') {
             $query->where(function ($q) use ($search) {
@@ -208,6 +209,7 @@ class landingController extends Controller
         }, 'user', 'category'])
             ->where('status', 'active')
             ->where('konfirmasi', '1')
+            ->visibleOnLanding()
             ->orderBy('created_at', 'desc')
             ->take(6)
             ->get();
