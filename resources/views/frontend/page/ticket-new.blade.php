@@ -24,6 +24,17 @@
             .ticket-top-spacer { height: 76px; }
             .ticket-mobile-back { display: block; }
         }
+        .event-info .section-label,
+        .location-card .section-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .event-info .section-label::before,
+        .location-card .section-label::before {
+            display: none !important;
+            content: none !important;
+        }
     </style>
     <div class="ticket-top-spacer"></div>
     <div class="ticket-mobile-back" style="max-width:1280px;margin:0 auto 12px;padding:0 20px;">
@@ -205,7 +216,10 @@
             <!-- DESCRIPTION -->
             @if (filled(trim(strip_tags((string) ($ticket->deskripsi ?? '')))))
                 <div class="section-block">
-                    <div class="section-label">Deskripsi</div>
+                    <div class="section-label">
+                        <i data-lucide="file-text" style="width:18px;height:18px;color:var(--accent);flex-shrink:0;"></i>
+                        <span>Deskripsi</span>
+                    </div>
 
 
                     <div class="description-text" id="descText">
@@ -227,7 +241,10 @@
             <!-- TALENT -->
             @if (!empty($tickets) && $tickets->count() > 0)
                 <div class="talent-section">
-                    <div class="section-label">Lineup Talent</div>
+                    <div class="section-label">
+                        <i data-lucide="mic-2" style="width:18px;height:18px;color:var(--accent);flex-shrink:0;"></i>
+                        <span>Lineup Talent</span>
+                    </div>
                     <div class="talent-grid">
                         @foreach ($tickets as $talent)
                             <div class="talent-card">
@@ -249,7 +266,10 @@
             @if ($ticket->fasilitas && $ticket->fasilitas->count() > 0)
                 <!-- FASILITAS -->
                 <div class="talent-section" style="margin-top: 32px;">
-                    <div class="section-label">Fasilitas Event</div>
+                    <div class="section-label">
+                        <i data-lucide="sparkles" style="width:18px;height:18px;color:var(--accent);flex-shrink:0;"></i>
+                        <span>Fasilitas Event</span>
+                    </div>
                     <div class="talent-grid">
                         @foreach ($ticket->fasilitas as $fas)
                             <div class="talent-card" style="padding: 12px; border-radius: 14px;">
@@ -274,7 +294,10 @@
         </div>
 
         <div class="location-card">
-            <div class="section-label">Lokasi Event</div>
+            <div class="section-label">
+                <i data-lucide="map-pin" style="width:18px;height:18px;color:var(--accent);flex-shrink:0;"></i>
+                <span>Lokasi Event</span>
+            </div>
             <div class="map-placeholder">
                 @if ($ticket->map)
                     <iframe src="https://www.google.com/maps?q={{ urlencode($ticket->alamat) }}&output=embed"
