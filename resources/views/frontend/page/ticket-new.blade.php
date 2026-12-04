@@ -17,8 +17,16 @@
 @section('content')
     <link rel="stylesheet" href="{{ asset('landing/css/ticket.css') }}?v={{ file_exists(public_path('landing/css/ticket.css')) ? filemtime(public_path('landing/css/ticket.css')) : '1.0' }}">
 
-    <div style="height:76px;"></div>
-    <div style="max-width:1280px;margin:0 auto 12px;padding:0 20px;">
+    <style>
+        .ticket-top-spacer { height: 50px; }
+        .ticket-mobile-back { display: none; }
+        @media (max-width: 960px) {
+            .ticket-top-spacer { height: 76px; }
+            .ticket-mobile-back { display: block; }
+        }
+    </style>
+    <div class="ticket-top-spacer"></div>
+    <div class="ticket-mobile-back" style="max-width:1280px;margin:0 auto 12px;padding:0 20px;">
         <button type="button"
             aria-label="Kembali"
             title="Kembali"
