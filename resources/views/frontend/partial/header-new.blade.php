@@ -143,6 +143,7 @@
 
 </header>
 
+@unless (request()->is('ticket/*'))
 <div class="mobile-bottom-nav" role="navigation" aria-label="Navigasi Mobile">
     <a href="{{ url('/') }}" class="mbn-item {{ request()->is('/') ? 'is-active' : '' }}">
         <i data-lucide="home" class="mbn-icon"></i>
@@ -172,6 +173,7 @@
         </a>
     @endif
 </div>
+@endunless
 
 <!-- SEARCH MODAL -->
 <div id="searchModal" class="search-modal" aria-hidden="true" style="display:none;">
@@ -326,9 +328,11 @@
     display: none;
 }
 @media (max-width: 960px) {
+    @unless (request()->is('ticket/*'))
     body {
         padding-bottom: 72px;
     }
+    @endunless
     header {
         padding: 0 14px !important;
         gap: 10px !important;

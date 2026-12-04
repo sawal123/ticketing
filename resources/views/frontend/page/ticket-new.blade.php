@@ -17,7 +17,38 @@
 @section('content')
     <link rel="stylesheet" href="{{ asset('landing/css/ticket.css') }}?v={{ file_exists(public_path('landing/css/ticket.css')) ? filemtime(public_path('landing/css/ticket.css')) : '1.0' }}">
 
-    <div style="height:50px;"></div>
+    <style>
+        .ticket-top-spacer { height: 50px; }
+        .ticket-mobile-back { display: none; }
+        @media (max-width: 960px) {
+            .ticket-top-spacer { height: 76px; }
+            .ticket-mobile-back { display: block; }
+        }
+        .event-info .section-label,
+        .location-card .section-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .event-info .section-label::before,
+        .location-card .section-label::before {
+            display: none !important;
+            content: none !important;
+        }
+    </style>
+    <div class="ticket-top-spacer"></div>
+    <div class="ticket-mobile-back" style="max-width:1280px;margin:0 auto 12px;padding:0 20px;">
+        <button type="button"
+            aria-label="Kembali"
+            title="Kembali"
+            onclick="if (window.history.length > 1 && document.referrer.indexOf(window.location.host) !== -1) { window.history.back(); } else { window.location.href = '{{ url('/') }}'; }"
+            style="width:40px;height:40px;border-radius:999px;border:1px solid var(--border, rgba(108,92,231,0.2));background:var(--surface2, #f1f3f9);color:var(--text, #171324);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m12 19-7-7 7-7"/>
+                <path d="M19 12H5"/>
+            </svg>
+        </button>
+    </div>
     <!-- HERO -->
     <div class="hero ">
         <div class="hero-visual">
@@ -106,7 +137,11 @@
                                             value="{{ $hargaItem->id }}">
 
                                         <button type="button" class="qty-btn btn-minus"
-                                            data-target="quantity{{ $loop->index }}">−</button>
+                                            data-target="quantity{{ $loop->index }}" aria-label="Kurangi jumlah">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+                                                <path d="M5 12h14"/>
+                                            </svg>
+                                        </button>
 
                                         <input type="text"
                                             class="form-control qty-num p-0 qty-input text-center border-0 bg-transparent quantity{{ $loop->index }}"
@@ -117,7 +152,11 @@
                                             value="{{ $loop->index + 1 }}">
 
                                         <button type="button" class="qty-btn btn-plus"
-                                            data-target="quantity{{ $loop->index }}">+</button>
+                                            data-target="quantity{{ $loop->index }}" aria-label="Tambah jumlah">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+                                                <path d="M12 5v14M5 12h14"/>
+                                            </svg>
+                                        </button>
                                     </div>
                                 @else
                                     <div class="sold-out-badge">Sold Out</div>
@@ -159,40 +198,48 @@
                 </div>
                 <div class="event-meta">
                     <div class="meta-item">
-                        <div class="meta-icon">📅</div>
+                        <div class="meta-icon" style="flex-shrink:0;"><i data-lucide="calendar" style="width:16px;height:16px;stroke-width:1.9;"></i></div>
                         <span>{{ date('Y-m-d H:i', strtotime($ticket->tanggal)) }}</span>
                     </div>
                     <div class="meta-item">
-                        <div class="meta-icon">📍</div>
+                        <div class="meta-icon" style="flex-shrink:0;"><i data-lucide="map-pin" style="width:16px;height:16px;stroke-width:1.9;"></i></div>
                         <span>{{ $ticket->alamat }}</span>
                     </div>
                     @if ($ticket->category)
                         <div class="meta-item">
-                            <div class="meta-icon">🏷️</div>
+                            <div class="meta-icon" style="flex-shrink:0;"><i data-lucide="tag" style="width:16px;height:16px;stroke-width:1.9;"></i></div>
                             <span>{{ $ticket->category->name }}</span>
                         </div>
                     @endif
                 </div>
-                <a href="{{ $ticket->map }}" class="btn-location">🗺 View Location</a>
+                <a href="{{ $ticket->map }}" class="btn-location" style="display:inline-flex;align-items:center;gap:6px;">
+                    <i data-lucide="map" style="width:15px;height:15px;stroke-width:1.9;"></i>
+                    <span>View Location</span>
+                </a>
             </div>
 
             <style>
             </style>
 
             <!-- DESCRIPTION -->
-            <div class="section-block">
-                <div class="section-label">Deskripsi</div>
+            @if (filled(trim(strip_tags((string) ($ticket->deskripsi ?? '')))))
+                <div class="section-block">
+                    <div class="section-label">
+                        <i data-lucide="file-text" style="width:18px;height:18px;color:var(--accent);flex-shrink:0;"></i>
+                        <span>Deskripsi</span>
+                    </div>
 
 
-                <div class="description-text" id="descText">
-                    {!! $ticket->deskripsi !!}
+                    <div class="description-text" id="descText">
+                        {!! $ticket->deskripsi !!}
+                    </div>
+
+
+                    <button class="read-more" id="readMoreBtn" onclick="toggleDescription()">
+                        Baca Selengkapnya ↓
+                    </button>
                 </div>
-
-
-                <button class="read-more" id="readMoreBtn" onclick="toggleDescription()">
-                    Baca Selengkapnya ↓
-                </button>
-            </div>
+            @endif
 
             {{-- <p class="description-highlight">
                 PURNAMA BERSANTAI 2026 is back — we won't stop, we will continue the journey to be your favorite
@@ -200,29 +247,37 @@
             </p> --}}
 
             <!-- TALENT -->
-            <div class="talent-section">
-                <div class="section-label">Lineup Talent</div>
-                <div class="talent-grid">
-                    @foreach ($tickets as $talent)
-                        <div class="talent-card">
-                            <img src="{{ asset('/storage/talent/' . $talent->gambar) }}" class="talent-avatar"
-                                style="width: 100px; height:100px; object-fit: cover" alt="{{ $talent->talent }}">
+            @if (!empty($tickets) && $tickets->count() > 0)
+                <div class="talent-section">
+                    <div class="section-label">
+                        <i data-lucide="mic-2" style="width:18px;height:18px;color:var(--accent);flex-shrink:0;"></i>
+                        <span>Lineup Talent</span>
+                    </div>
+                    <div class="talent-grid">
+                        @foreach ($tickets as $talent)
+                            <div class="talent-card">
+                                <img src="{{ asset('/storage/talent/' . $talent->gambar) }}" class="talent-avatar"
+                                    style="width: 100px; height:100px; object-fit: cover" alt="{{ $talent->talent }}">
 
-                            <div>
-                                <div class="talent-name">{{ $talent->talent }}</div>
-                                {{-- <div class="talent-tag">Pop · Indie</div> --}}
+                                <div>
+                                    <div class="talent-name">{{ $talent->talent }}</div>
+                                    {{-- <div class="talent-tag">Pop · Indie</div> --}}
+                                </div>
                             </div>
-                        </div>
-                    @endforeach
+                        @endforeach
 
 
+                    </div>
                 </div>
-            </div>
+            @endif
 
-            @if ($ticket->fasilitas->count() > 0)
+            @if ($ticket->fasilitas && $ticket->fasilitas->count() > 0)
                 <!-- FASILITAS -->
                 <div class="talent-section" style="margin-top: 32px;">
-                    <div class="section-label">Fasilitas Event</div>
+                    <div class="section-label">
+                        <i data-lucide="sparkles" style="width:18px;height:18px;color:var(--accent);flex-shrink:0;"></i>
+                        <span>Fasilitas Event</span>
+                    </div>
                     <div class="talent-grid">
                         @foreach ($ticket->fasilitas as $fas)
                             <div class="talent-card" style="padding: 12px; border-radius: 14px;">
@@ -247,7 +302,10 @@
         </div>
 
         <div class="location-card">
-            <div class="section-label">Lokasi Event</div>
+            <div class="section-label">
+                <i data-lucide="map-pin" style="width:18px;height:18px;color:var(--accent);flex-shrink:0;"></i>
+                <span>Lokasi Event</span>
+            </div>
             <div class="map-placeholder">
                 @if ($ticket->map)
                     <iframe src="https://www.google.com/maps?q={{ urlencode($ticket->alamat) }}&output=embed"
@@ -312,13 +370,14 @@
                 <button class="sheet-close" onclick="closeModal()">×</button>
             </div>
 
-            <div class="offcanvas-body small text-start">
-                <form action="{{ url('/checkout') }}" method="post" class="ticket-purchase-form">
+            <div class="offcanvas-body small text-start" style="flex:1;min-height:0;display:flex;flex-direction:column;">
+                <form action="{{ url('/checkout') }}" method="post" class="ticket-purchase-form" style="flex:1;min-height:0;display:flex;flex-direction:column;">
                     <input type="hidden" name="event_uid" value="{{ $ticket->uid }}">
 
                     @if ($lists->count() > 0)
                         @csrf
 
+                        <div class="sheet-tiers-scroll" style="flex:1;min-height:0;overflow-y:auto;padding-bottom:16px;-webkit-overflow-scrolling:touch;">
                         @foreach ($lists as $key => $hargaItemMobile)
                             @php
                                 $kategoriMob = $hargaItemMobile->kategori;
@@ -363,8 +422,10 @@
                                             value="{{ $hargaItemMobile->id }}">
 
                                         <button type="button" class="qty-btn btn-minus"
-                                            data-target="quantity{{ $loop->index }}">
-                                            <i class="fa fa-minus"></i>
+                                            data-target="quantity{{ $loop->index }}" aria-label="Kurangi jumlah">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+                                                <path d="M5 12h14"/>
+                                            </svg>
                                         </button>
 
                                         <input type="text"
@@ -376,8 +437,10 @@
                                             value="{{ $loop->index + 1 }}">
 
                                         <button type="button" class="qty-btn btn-plus"
-                                            data-target="quantity{{ $loop->index }}">
-                                            <i class="fa fa-plus"></i>
+                                            data-target="quantity{{ $loop->index }}" aria-label="Tambah jumlah">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+                                                <path d="M12 5v14M5 12h14"/>
+                                            </svg>
                                         </button>
                                     </div>
                                 @else
@@ -385,8 +448,9 @@
                                 @endif
                             </div>
                         @endforeach
+                        </div>
 
-                        <div class="sheet-total">
+                        <div class="sheet-total" style="flex-shrink:0;padding:14px 0 4px;margin-top:0;border-top:1px solid var(--border);">
                             <div>
                                 <div class="sheet-total-label">Total</div>
                                 <div class="sheet-total-amount total">Rp 0</div>
@@ -410,23 +474,126 @@
     <script>
         function openModal() {
             const modal = document.getElementById('ticketModal');
+            const sheet = document.getElementById('modalSheet');
+            sheet.style.transition = '';
+            sheet.style.transform = '';
+            sheet.style.animation = '';
+            modal.style.transition = '';
+            modal.style.opacity = '';
             modal.style.display = 'flex';
             document.body.style.overflow = 'hidden';
             // small timeout for animation
             setTimeout(() => modal.classList.add('open'), 10);
         }
 
-        function closeModal() {
+        function closeModal(fromSwipe = false) {
             const modal = document.getElementById('ticketModal');
             const sheet = document.getElementById('modalSheet');
-            sheet.style.animation = 'slideDown 0.25s cubic-bezier(0.32,0.72,0,1) both';
+            if (fromSwipe) {
+                sheet.style.transition = 'transform 0.24s cubic-bezier(0.32,0.72,0,1)';
+                sheet.style.transform = 'translateY(100%)';
+                modal.style.transition = 'opacity 0.24s ease';
+                modal.style.opacity = '0';
+            } else {
+                sheet.style.animation = 'slideDown 0.25s cubic-bezier(0.32,0.72,0,1) both';
+            }
             setTimeout(() => {
                 modal.style.display = 'none';
                 modal.classList.remove('open');
+                modal.style.transition = '';
+                modal.style.opacity = '';
                 sheet.style.animation = '';
+                sheet.style.transition = '';
+                sheet.style.transform = '';
                 document.body.style.overflow = '';
             }, 250);
         }
+
+        (function initSheetSwipeDismiss() {
+            const modal = document.getElementById('ticketModal');
+            const sheet = document.getElementById('modalSheet');
+            if (!modal || !sheet) return;
+
+            let startY = 0;
+            let startTime = 0;
+            let currentDelta = 0;
+            let isDragging = false;
+            let canDrag = false;
+
+            const getScrollableContainer = () => sheet.querySelector('.sheet-tiers-scroll') || sheet.querySelector('.offcanvas-body') || sheet;
+
+            sheet.addEventListener('touchstart', (e) => {
+                if (e.touches.length !== 1) return;
+                const target = e.target;
+                const handleOrHeader = target.closest('.sheet-handle, .sheet-header');
+                const scroller = getScrollableContainer();
+                const atTop = (scroller.scrollTop || 0) <= 0 && (sheet.scrollTop || 0) <= 0;
+
+                canDrag = Boolean(handleOrHeader || atTop);
+                if (!canDrag) return;
+
+                startY = e.touches[0].clientY;
+                startTime = Date.now();
+                currentDelta = 0;
+                isDragging = false;
+            }, { passive: true });
+
+            sheet.addEventListener('touchmove', (e) => {
+                if (!canDrag || e.touches.length !== 1) return;
+                const deltaY = e.touches[0].clientY - startY;
+
+                if (deltaY <= 0) {
+                    if (isDragging) {
+                        currentDelta = 0;
+                        sheet.style.transform = 'translateY(0)';
+                        modal.style.opacity = '';
+                    }
+                    return;
+                }
+
+                if (!isDragging && deltaY > 6) {
+                    isDragging = true;
+                    sheet.style.animation = 'none';
+                    sheet.style.transition = 'none';
+                    modal.style.transition = 'none';
+                }
+
+                if (isDragging) {
+                    if (e.cancelable) e.preventDefault();
+                    currentDelta = deltaY;
+                    sheet.style.transform = `translateY(${deltaY}px)`;
+                    modal.style.opacity = String(Math.max(0.25, 1 - deltaY / 420));
+                }
+            }, { passive: false });
+
+            const endDrag = () => {
+                if (!canDrag) return;
+                canDrag = false;
+                if (!isDragging) return;
+                isDragging = false;
+
+                const elapsed = Math.max(1, Date.now() - startTime);
+                const velocity = currentDelta / elapsed;
+
+                if (currentDelta > 110 || velocity > 0.55) {
+                    closeModal(true);
+                } else {
+                    sheet.style.transition = 'transform 0.25s cubic-bezier(0.32,0.72,0,1)';
+                    sheet.style.transform = 'translateY(0)';
+                    modal.style.transition = 'opacity 0.25s ease';
+                    modal.style.opacity = '';
+                    setTimeout(() => {
+                        sheet.style.transition = '';
+                        sheet.style.transform = '';
+                        modal.style.transition = '';
+                    }, 260);
+                }
+                currentDelta = 0;
+            };
+
+            sheet.addEventListener('touchend', endDrag, { passive: true });
+            sheet.addEventListener('touchcancel', endDrag, { passive: true });
+        })();
 
         function handleOverlayClick(e) {
             if (e.target === document.getElementById('ticketModal')) closeModal();

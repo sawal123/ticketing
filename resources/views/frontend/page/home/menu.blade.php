@@ -36,7 +36,7 @@
     <div class="event-grid" id="landingEventGrid">
 
         @forelse ($events as $key => $event)
-            <a href="{{ url('/ticket/' . $event->slug) }}" class="event-card {{ $key == 0 ? 'featured' : '' }} reveal"
+            <a href="{{ url('/ticket/' . $event->slug) }}" class="event-card reveal"
                 data-event-slug="{{ $event->slug }}"
                 style="transition-delay:{{ 0.05 + $key * 0.05 }}s">
 
