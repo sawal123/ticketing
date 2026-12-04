@@ -593,6 +593,38 @@
                 @endif
             @elseif($activeTab === 'mou')
                 <div class="space-y-4">
+                    @if ($event->isLiteMou())
+                        <div class="rounded-2xl border border-indigo-200 bg-indigo-50/70 p-6 shadow-sm dark:border-indigo-700/50 dark:bg-indigo-900/20">
+                            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                <div>
+                                    <span class="inline-flex items-center rounded-full bg-indigo-600 px-3 py-1 text-xs font-bold uppercase text-white">
+                                        Skema MoU Ringan (Lite)
+                                    </span>
+                                    <h4 class="mt-2 text-lg font-bold text-slate-800 dark:text-white">
+                                        Aktivasi Cepat Tanpa Upload PDF MoU (Maks. {{ $event->effectiveLiteMaxTickets() }} Tiket)
+                                    </h4>
+                                    <p class="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                                        Kuota aktif saat ini: <strong>{{ $event->totalActiveTicketQuota() }} / {{ $event->effectiveLiteMaxTickets() }} tiket</strong>.
+                                        Cukup lengkapi rekening pencairan dan setujui perjanjian digital di bawah ini.
+                                    </p>
+                                </div>
+                                <div class="flex flex-wrap gap-2">
+                                    @if ($event->lite_agreement_accepted_at)
+                                        <span class="inline-flex items-center gap-1.5 rounded-xl bg-emerald-100 px-4 py-2 text-xs font-bold text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+                                            ✓ Disetujui {{ $event->lite_agreement_accepted_at->format('d M Y H:i') }}
+                                        </span>
+                                    @else
+                                        <x-admin.button type="button" variant="primary" wire:click="acceptLiteAgreement" loadingTarget="acceptLiteAgreement">
+                                            ✓ Setujui MoU Ringan
+                                        </x-admin.button>
+                                    @endif
+                                    <x-admin.button type="button" variant="secondary" wire:click="upgradeToFullMou" loadingTarget="upgradeToFullMou">
+                                        Upgrade ke Full MoU
+                                    </x-admin.button>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
                     {{-- History Tabel Agreement --}}
                     @if (!empty($agreementsHistory) && $agreementsHistory->count() > 0)
                         <div class="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-800">

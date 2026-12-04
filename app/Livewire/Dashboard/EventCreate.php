@@ -100,6 +100,8 @@ class EventCreate extends Component
 
     public $registrationModeLocked = false;
 
+    public string $mou_tier = Event::MOU_TIER_LITE;
+
     public function mount($uid = null)
     {
         if ($uid) {
@@ -153,6 +155,9 @@ class EventCreate extends Component
                 : null;
             $this->registration_mode = $eventData->registration_mode;
             $this->registrationModeLocked = $eventData->registrationModeLocked();
+            $this->mou_tier = in_array($eventData->mou_tier, [Event::MOU_TIER_LITE, Event::MOU_TIER_FULL], true)
+                ? $eventData->mou_tier
+                : Event::MOU_TIER_FULL;
         } else {
             $user = auth()->user();
             $this->start_sale = Carbon::now()->format('Y-m-d H:i');
@@ -164,6 +169,7 @@ class EventCreate extends Component
             $this->email = $user?->email;
             $this->address = $user?->alamat;
             $this->registration_mode = Event::REGISTRATION_MODE_TICKETING;
+            $this->mou_tier = Event::globalLiteMouConfig()['enabled'] ? Event::MOU_TIER_LITE : Event::MOU_TIER_FULL;
         }
     }
 
@@ -193,21 +199,28 @@ class EventCreate extends Component
             'deskripsi' => 'required|string',
             'category_id' => 'required|exists:categories,id',
             'registration_mode' => ['required', Rule::in(Event::registrationModes())],
+            'mou_tier' => ['required', Rule::in([Event::MOU_TIER_LITE, Event::MOU_TIER_FULL])],
             'selectedFasilitas' => 'array',
             'organizer_name' => 'required|string|max:255',
             'responsible_name' => 'required|string|max:255',
-            'responsible_position' => 'required|string|max:255',
+            'responsible_position' => $this->mou_tier === Event::MOU_TIER_LITE ? 'nullable|string|max:255' : 'required|string|max:255',
             'phone' => 'required|string|max:30',
             'email' => 'required|email|max:255',
-            'address' => 'required|string|max:500',
+            'address' => $this->mou_tier === Event::MOU_TIER_LITE ? 'nullable|string|max:500' : 'required|string|max:500',
             'bank_name' => 'required|string|max:100',
             'account_number' => 'required|string|max:50',
             'account_holder_name' => 'required|string|max:255',
-            'bank_book' => $this->bankBookRules($existingBankAccount),
-            'document_number' => 'required|string|max:100',
-            'document_date' => 'required|date',
-            'organizer_letter' => $this->organizerLetterRules($existingOrganizerLetter),
-            'responsible_identity' => $this->responsibleIdentityRules($existingResponsibleIdentity),
+            'bank_book' => $this->mou_tier === Event::MOU_TIER_LITE
+                ? ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120']
+                : $this->bankBookRules($existingBankAccount),
+            'document_number' => $this->mou_tier === Event::MOU_TIER_LITE ? 'nullable|string|max:100' : 'required|string|max:100',
+            'document_date' => $this->mou_tier === Event::MOU_TIER_LITE ? 'nullable|date' : 'required|date',
+            'organizer_letter' => $this->mou_tier === Event::MOU_TIER_LITE
+                ? ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120']
+                : $this->organizerLetterRules($existingOrganizerLetter),
+            'responsible_identity' => $this->mou_tier === Event::MOU_TIER_LITE
+                ? ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120']
+                : $this->responsibleIdentityRules($existingResponsibleIdentity),
         ];
     }
 
@@ -303,6 +316,10 @@ class EventCreate extends Component
             'registration_mode' => $requestedRegistrationMode,
         ];
 
+        if (Schema::hasColumn('events', 'mou_tier')) {
+            $eventData['mou_tier'] = $this->mou_tier;
+        }
+
         $organizerData = [
             'organizer_name' => $this->organizer_name,
             'responsible_name' => $this->responsible_name,
@@ -391,7 +408,7 @@ class EventCreate extends Component
             $documentData = [
                 'document_type' => EventDocument::TYPE_ORGANIZER_LETTER,
                 'document_number' => $this->document_number,
-                'document_date' => Carbon::parse($this->document_date)->format('Y-m-d'),
+                'document_date' => $this->document_date ? Carbon::parse($this->document_date)->format('Y-m-d') : null,
                 'original_name' => $organizerLetterOriginalName,
                 'file_path' => $organizerLetterPath,
                 'mime_type' => $organizerLetterMime,
@@ -435,15 +452,17 @@ class EventCreate extends Component
                     $bankAccountData + $bankAccountState
                 );
 
-                EventDocument::updateOrCreate(
-                    [
-                        'event_uid' => $event->uid,
-                        'document_type' => EventDocument::TYPE_ORGANIZER_LETTER,
-                    ],
-                    $documentData + $documentState + [
-                        'uid' => $existingOrganizerLetter?->uid ?? (string) Str::uuid(),
-                    ]
-                );
+                if (filled($documentData['file_path'] ?? null) || $existingOrganizerLetter) {
+                    EventDocument::updateOrCreate(
+                        [
+                            'event_uid' => $event->uid,
+                            'document_type' => EventDocument::TYPE_ORGANIZER_LETTER,
+                        ],
+                        $documentData + $documentState + [
+                            'uid' => $existingOrganizerLetter?->uid ?? (string) Str::uuid(),
+                        ]
+                    );
+                }
 
                 if ($newResponsibleIdentityStored || $existingResponsibleIdentity) {
                     EventDocument::updateOrCreate(

@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Models\Event;
 use App\Models\Landing;
 use App\Models\PlatformLegalProfile;
 use App\Services\SecureImageStorage;
@@ -56,6 +57,10 @@ class SettingIndex extends Component
 
     public $nodata_subtitle;
 
+    public $liteMouEnabled = true;
+
+    public $liteMouMaxTickets = '100';
+
     public function mount()
     {
         $this->ensureAdmin();
@@ -79,6 +84,10 @@ class SettingIndex extends Component
         }
 
         $this->fillLegalProfileFields($this->resolveLegalProfile());
+
+        $liteConfig = Event::globalLiteMouConfig();
+        $this->liteMouEnabled = (bool) $liteConfig['enabled'];
+        $this->liteMouMaxTickets = (string) $liteConfig['max_tickets'];
     }
 
     public function setTab($tab)
@@ -106,6 +115,29 @@ class SettingIndex extends Component
         $setting->save();
 
         session()->flash('success', 'Pengaturan SEO berhasil diperbarui.');
+    }
+
+    public function updateLiteMouConfig(): void
+    {
+        $this->ensureAdmin();
+
+        $this->validate([
+            'liteMouEnabled' => ['boolean'],
+            'liteMouMaxTickets' => ['required', 'integer', 'min:1', 'max:100000'],
+        ]);
+
+        $setting = Landing::first() ?? new Landing([
+            'description' => 'Gotik Ticketing Platform',
+            'keyword' => 'gotik, tiket',
+            'logo' => 'logo.webp',
+            'icon' => 'icon.webp',
+        ]);
+        $setting->lite_mou_enabled = (bool) $this->liteMouEnabled;
+        $setting->lite_mou_max_tickets = (int) $this->liteMouMaxTickets;
+        $setting->save();
+
+        $this->liteMouMaxTickets = (string) (int) $this->liteMouMaxTickets;
+        session()->flash('success', 'Pengaturan Skema MoU Ringan berhasil diperbarui.');
     }
 
     public function updateLogo()

@@ -17,6 +17,10 @@ class EventActivationGuardService
      */
     public function evaluateForEvent(Event $event): array
     {
+        if ($event->isLiteMou()) {
+            return $this->evaluateLiteMouForEvent($event);
+        }
+
         $review = app(AgreementReviewService::class)->activationPrerequisiteItemsForEvent($event);
         $failedReviewReason = collect($review)
             ->firstWhere('passed', false)['reason'] ?? null;
@@ -62,6 +66,50 @@ class EventActivationGuardService
         return [
             'can_activate' => true,
             'message' => 'Event dapat diaktifkan.',
+            'blocking_reasons' => [],
+        ];
+    }
+
+    /**
+     * @return array{can_activate: bool, message: string, blocking_reasons: array<int, string>}
+     */
+    private function evaluateLiteMouForEvent(Event $event): array
+    {
+        $globalConfig = Event::globalLiteMouConfig();
+        if (! $globalConfig['enabled']) {
+            return $this->blocked('Skema MoU Ringan sedang dinonaktifkan. Silakan upgrade ke Full MoU.');
+        }
+
+        if ($event->lite_agreement_accepted_at === null) {
+            return $this->blocked('Persetujuan digital MoU Ringan belum disetujui oleh penyelenggara.');
+        }
+
+        $event->loadMissing('bankAccount');
+        $bank = $event->bankAccount;
+        if (! $bank || ! filled($bank->bank_name) || ! filled($bank->account_number) || ! filled($bank->account_holder_name)) {
+            return $this->blocked('Rekening bank pencairan belum dilengkapi.');
+        }
+
+        $review = collect(app(AgreementReviewService::class)->activationPrerequisiteItemsForEvent($event));
+        foreach (['payment_configuration_valid', 'effective_active_gateway'] as $key) {
+            $item = $review->firstWhere('key', $key);
+            if ($item && ! ($item['passed'] ?? false)) {
+                return $this->blocked((string) ($item['reason'] ?? 'Konfigurasi payment gateway belum siap.'));
+            }
+        }
+
+        $totalQuota = $event->totalActiveTicketQuota();
+        $maxLite = $event->effectiveLiteMaxTickets();
+        if ($totalQuota <= 0) {
+            return $this->blocked('Kategori tiket aktif belum memiliki kuota.');
+        }
+        if ($totalQuota > $maxLite) {
+            return $this->blocked("Total kuota tiket ({$totalQuota}) melebihi batas Skema MoU Ringan ({$maxLite} tiket). Silakan upgrade ke Full MoU.");
+        }
+
+        return [
+            'can_activate' => true,
+            'message' => 'Event (MoU Ringan) dapat diaktifkan.',
             'blocking_reasons' => [],
         ];
     }
