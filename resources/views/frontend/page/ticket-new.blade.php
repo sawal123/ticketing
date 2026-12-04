@@ -137,7 +137,11 @@
                                             value="{{ $hargaItem->id }}">
 
                                         <button type="button" class="qty-btn btn-minus"
-                                            data-target="quantity{{ $loop->index }}">−</button>
+                                            data-target="quantity{{ $loop->index }}" aria-label="Kurangi jumlah">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+                                                <path d="M5 12h14"/>
+                                            </svg>
+                                        </button>
 
                                         <input type="text"
                                             class="form-control qty-num p-0 qty-input text-center border-0 bg-transparent quantity{{ $loop->index }}"
@@ -148,7 +152,11 @@
                                             value="{{ $loop->index + 1 }}">
 
                                         <button type="button" class="qty-btn btn-plus"
-                                            data-target="quantity{{ $loop->index }}">+</button>
+                                            data-target="quantity{{ $loop->index }}" aria-label="Tambah jumlah">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+                                                <path d="M12 5v14M5 12h14"/>
+                                            </svg>
+                                        </button>
                                     </div>
                                 @else
                                     <div class="sold-out-badge">Sold Out</div>
@@ -414,8 +422,10 @@
                                             value="{{ $hargaItemMobile->id }}">
 
                                         <button type="button" class="qty-btn btn-minus"
-                                            data-target="quantity{{ $loop->index }}">
-                                            <i class="fa fa-minus"></i>
+                                            data-target="quantity{{ $loop->index }}" aria-label="Kurangi jumlah">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+                                                <path d="M5 12h14"/>
+                                            </svg>
                                         </button>
 
                                         <input type="text"
@@ -427,8 +437,10 @@
                                             value="{{ $loop->index + 1 }}">
 
                                         <button type="button" class="qty-btn btn-plus"
-                                            data-target="quantity{{ $loop->index }}">
-                                            <i class="fa fa-plus"></i>
+                                            data-target="quantity{{ $loop->index }}" aria-label="Tambah jumlah">
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+                                                <path d="M12 5v14M5 12h14"/>
+                                            </svg>
                                         </button>
                                     </div>
                                 @else
