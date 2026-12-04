@@ -171,21 +171,24 @@
                 </div>
                 <div class="event-meta">
                     <div class="meta-item">
-                        <div class="meta-icon">📅</div>
+                        <div class="meta-icon" style="flex-shrink:0;"><i data-lucide="calendar" style="width:16px;height:16px;stroke-width:1.9;"></i></div>
                         <span>{{ date('Y-m-d H:i', strtotime($ticket->tanggal)) }}</span>
                     </div>
                     <div class="meta-item">
-                        <div class="meta-icon">📍</div>
+                        <div class="meta-icon" style="flex-shrink:0;"><i data-lucide="map-pin" style="width:16px;height:16px;stroke-width:1.9;"></i></div>
                         <span>{{ $ticket->alamat }}</span>
                     </div>
                     @if ($ticket->category)
                         <div class="meta-item">
-                            <div class="meta-icon">🏷️</div>
+                            <div class="meta-icon" style="flex-shrink:0;"><i data-lucide="tag" style="width:16px;height:16px;stroke-width:1.9;"></i></div>
                             <span>{{ $ticket->category->name }}</span>
                         </div>
                     @endif
                 </div>
-                <a href="{{ $ticket->map }}" class="btn-location">🗺 View Location</a>
+                <a href="{{ $ticket->map }}" class="btn-location" style="display:inline-flex;align-items:center;gap:6px;">
+                    <i data-lucide="map" style="width:15px;height:15px;stroke-width:1.9;"></i>
+                    <span>View Location</span>
+                </a>
             </div>
 
             <style>
