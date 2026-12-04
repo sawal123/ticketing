@@ -331,13 +331,24 @@
                 <button class="sheet-close" onclick="closeModal()">×</button>
             </div>
 
-            <div class="offcanvas-body small text-start">
-                <form action="{{ url('/checkout') }}" method="post" class="ticket-purchase-form">
+            <div class="offcanvas-body small text-start" style="flex:1;min-height:0;display:flex;flex-direction:column;">
+                <form action="{{ url('/checkout') }}" method="post" class="ticket-purchase-form" style="flex:1;min-height:0;display:flex;flex-direction:column;">
                     <input type="hidden" name="event_uid" value="{{ $ticket->uid }}">
 
                     @if ($lists->count() > 0)
                         @csrf
 
+                        <div class="sheet-total" style="flex-shrink:0;padding:10px 0 14px;margin-top:0;margin-bottom:12px;border-bottom:1px solid var(--border);">
+                            <div>
+                                <div class="sheet-total-label">Total</div>
+                                <div class="sheet-total-amount total">Rp 0</div>
+                            </div>
+                            <button type="submit" class="btn-checkout checkButton" disabled style="padding:14px 24px;">
+                                Check Out →
+                            </button>
+                        </div>
+
+                        <div class="sheet-tiers-scroll" style="flex:1;min-height:0;overflow-y:auto;padding-bottom:16px;-webkit-overflow-scrolling:touch;">
                         @foreach ($lists as $key => $hargaItemMobile)
                             @php
                                 $kategoriMob = $hargaItemMobile->kategori;
@@ -404,15 +415,6 @@
                                 @endif
                             </div>
                         @endforeach
-
-                        <div class="sheet-total">
-                            <div>
-                                <div class="sheet-total-label">Total</div>
-                                <div class="sheet-total-amount total">Rp 0</div>
-                            </div>
-                            <button type="submit" class="btn-checkout checkButton" disabled style="padding:14px 24px;">
-                                Check Out →
-                            </button>
                         </div>
                     @else
                         <p>Ticket Belum Tersedia...</p>
@@ -475,7 +477,7 @@
             let isDragging = false;
             let canDrag = false;
 
-            const getScrollableContainer = () => sheet.querySelector('.offcanvas-body') || sheet;
+            const getScrollableContainer = () => sheet.querySelector('.sheet-tiers-scroll') || sheet.querySelector('.offcanvas-body') || sheet;
 
             sheet.addEventListener('touchstart', (e) => {
                 if (e.touches.length !== 1) return;
