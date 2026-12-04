@@ -429,23 +429,126 @@
     <script>
         function openModal() {
             const modal = document.getElementById('ticketModal');
+            const sheet = document.getElementById('modalSheet');
+            sheet.style.transition = '';
+            sheet.style.transform = '';
+            sheet.style.animation = '';
+            modal.style.transition = '';
+            modal.style.opacity = '';
             modal.style.display = 'flex';
             document.body.style.overflow = 'hidden';
             // small timeout for animation
             setTimeout(() => modal.classList.add('open'), 10);
         }
 
-        function closeModal() {
+        function closeModal(fromSwipe = false) {
             const modal = document.getElementById('ticketModal');
             const sheet = document.getElementById('modalSheet');
-            sheet.style.animation = 'slideDown 0.25s cubic-bezier(0.32,0.72,0,1) both';
+            if (fromSwipe) {
+                sheet.style.transition = 'transform 0.24s cubic-bezier(0.32,0.72,0,1)';
+                sheet.style.transform = 'translateY(100%)';
+                modal.style.transition = 'opacity 0.24s ease';
+                modal.style.opacity = '0';
+            } else {
+                sheet.style.animation = 'slideDown 0.25s cubic-bezier(0.32,0.72,0,1) both';
+            }
             setTimeout(() => {
                 modal.style.display = 'none';
                 modal.classList.remove('open');
+                modal.style.transition = '';
+                modal.style.opacity = '';
                 sheet.style.animation = '';
+                sheet.style.transition = '';
+                sheet.style.transform = '';
                 document.body.style.overflow = '';
             }, 250);
         }
+
+        (function initSheetSwipeDismiss() {
+            const modal = document.getElementById('ticketModal');
+            const sheet = document.getElementById('modalSheet');
+            if (!modal || !sheet) return;
+
+            let startY = 0;
+            let startTime = 0;
+            let currentDelta = 0;
+            let isDragging = false;
+            let canDrag = false;
+
+            const getScrollableContainer = () => sheet.querySelector('.offcanvas-body') || sheet;
+
+            sheet.addEventListener('touchstart', (e) => {
+                if (e.touches.length !== 1) return;
+                const target = e.target;
+                const handleOrHeader = target.closest('.sheet-handle, .sheet-header');
+                const scroller = getScrollableContainer();
+                const atTop = (scroller.scrollTop || 0) <= 0 && (sheet.scrollTop || 0) <= 0;
+
+                canDrag = Boolean(handleOrHeader || atTop);
+                if (!canDrag) return;
+
+                startY = e.touches[0].clientY;
+                startTime = Date.now();
+                currentDelta = 0;
+                isDragging = false;
+            }, { passive: true });
+
+            sheet.addEventListener('touchmove', (e) => {
+                if (!canDrag || e.touches.length !== 1) return;
+                const deltaY = e.touches[0].clientY - startY;
+
+                if (deltaY <= 0) {
+                    if (isDragging) {
+                        currentDelta = 0;
+                        sheet.style.transform = 'translateY(0)';
+                        modal.style.opacity = '';
+                    }
+                    return;
+                }
+
+                if (!isDragging && deltaY > 6) {
+                    isDragging = true;
+                    sheet.style.animation = 'none';
+                    sheet.style.transition = 'none';
+                    modal.style.transition = 'none';
+                }
+
+                if (isDragging) {
+                    if (e.cancelable) e.preventDefault();
+                    currentDelta = deltaY;
+                    sheet.style.transform = `translateY(${deltaY}px)`;
+                    modal.style.opacity = String(Math.max(0.25, 1 - deltaY / 420));
+                }
+            }, { passive: false });
+
+            const endDrag = () => {
+                if (!canDrag) return;
+                canDrag = false;
+                if (!isDragging) return;
+                isDragging = false;
+
+                const elapsed = Math.max(1, Date.now() - startTime);
+                const velocity = currentDelta / elapsed;
+
+                if (currentDelta > 110 || velocity > 0.55) {
+                    closeModal(true);
+                } else {
+                    sheet.style.transition = 'transform 0.25s cubic-bezier(0.32,0.72,0,1)';
+                    sheet.style.transform = 'translateY(0)';
+                    modal.style.transition = 'opacity 0.25s ease';
+                    modal.style.opacity = '';
+                    setTimeout(() => {
+                        sheet.style.transition = '';
+                        sheet.style.transform = '';
+                        modal.style.transition = '';
+                    }, 260);
+                }
+                currentDelta = 0;
+            };
+
+            sheet.addEventListener('touchend', endDrag, { passive: true });
+            sheet.addEventListener('touchcancel', endDrag, { passive: true });
+        })();
 
         function handleOverlayClick(e) {
             if (e.target === document.getElementById('ticketModal')) closeModal();
