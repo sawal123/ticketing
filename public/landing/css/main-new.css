@@ -563,12 +563,15 @@ header {
 
 /* ── Grid ── */
 .event-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     gap: 16px;
 }
 
 .event-card {
+    flex: 0 1 calc(25% - 12px);
+    width: calc(25% - 12px);
     background: var(--bg2);
     border: 1px solid var(--border);
     border-radius: 18px;
@@ -939,8 +942,9 @@ footer {
 }
 
 @media (max-width: 1024px) {
-    .event-grid {
-        grid-template-columns: repeat(2, 1fr);
+    .event-card {
+        flex: 0 1 calc(50% - 8px);
+        width: calc(50% - 8px);
     }
     .event-card.featured {
         grid-column: span 2;
@@ -998,8 +1002,9 @@ footer {
         align-items: flex-start;
         gap: 14px;
     }
-    .event-grid {
-        grid-template-columns: 1fr;
+    .event-card {
+        flex: 0 1 100%;
+        width: 100%;
     }
     .event-card.featured {
         grid-column: span 1;
