@@ -338,16 +338,6 @@
                     @if ($lists->count() > 0)
                         @csrf
 
-                        <div class="sheet-total" style="flex-shrink:0;padding:10px 0 14px;margin-top:0;margin-bottom:12px;border-bottom:1px solid var(--border);">
-                            <div>
-                                <div class="sheet-total-label">Total</div>
-                                <div class="sheet-total-amount total">Rp 0</div>
-                            </div>
-                            <button type="submit" class="btn-checkout checkButton" disabled style="padding:14px 24px;">
-                                Check Out →
-                            </button>
-                        </div>
-
                         <div class="sheet-tiers-scroll" style="flex:1;min-height:0;overflow-y:auto;padding-bottom:16px;-webkit-overflow-scrolling:touch;">
                         @foreach ($lists as $key => $hargaItemMobile)
                             @php
@@ -415,6 +405,16 @@
                                 @endif
                             </div>
                         @endforeach
+                        </div>
+
+                        <div class="sheet-total" style="flex-shrink:0;padding:14px 0 4px;margin-top:0;border-top:1px solid var(--border);">
+                            <div>
+                                <div class="sheet-total-label">Total</div>
+                                <div class="sheet-total-amount total">Rp 0</div>
+                            </div>
+                            <button type="submit" class="btn-checkout checkButton" disabled style="padding:14px 24px;">
+                                Check Out →
+                            </button>
                         </div>
                     @else
                         <p>Ticket Belum Tersedia...</p>
