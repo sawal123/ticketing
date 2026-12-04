@@ -17,20 +17,22 @@
 @section('content')
     <link rel="stylesheet" href="{{ asset('landing/css/ticket.css') }}?v={{ file_exists(public_path('landing/css/ticket.css')) ? filemtime(public_path('landing/css/ticket.css')) : '1.0' }}">
 
-    <div style="height:50px;"></div>
+    <div style="height:76px;"></div>
+    <div style="max-width:1280px;margin:0 auto 12px;padding:0 20px;">
+        <button type="button"
+            aria-label="Kembali"
+            title="Kembali"
+            onclick="if (window.history.length > 1 && document.referrer.indexOf(window.location.host) !== -1) { window.history.back(); } else { window.location.href = '{{ url('/') }}'; }"
+            style="width:40px;height:40px;border-radius:999px;border:1px solid var(--border, rgba(108,92,231,0.2));background:var(--surface2, #f1f3f9);color:var(--text, #171324);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m12 19-7-7 7-7"/>
+                <path d="M19 12H5"/>
+            </svg>
+        </button>
+    </div>
     <!-- HERO -->
     <div class="hero ">
-        <div class="hero-visual" style="position:relative;">
-            <button type="button"
-                aria-label="Kembali"
-                title="Kembali"
-                onclick="if (window.history.length > 1 && document.referrer.indexOf(window.location.host) !== -1) { window.history.back(); } else { window.location.href = '{{ url('/') }}'; }"
-                style="position:absolute;top:14px;left:14px;z-index:20;width:40px;height:40px;border-radius:999px;border:1px solid rgba(255,255,255,0.22);background:rgba(15,23,42,0.72);color:#ffffff;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;backdrop-filter:blur(8px);box-shadow:0 4px 12px rgba(0,0,0,0.25);">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="m12 19-7-7 7-7"/>
-                    <path d="M19 12H5"/>
-                </svg>
-            </button>
+        <div class="hero-visual">
             <!-- Using a gradient + art placeholder since no external img -->
             <div
                 style="width:100%;height:100%;background:linear-gradient(135deg,#1a0050 0%,#3b006b 30%,#0d3b8c 60%,#0a2060 100%);display:flex;align-items:center;justify-content:center;position:relative;">
