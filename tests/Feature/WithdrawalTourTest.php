@@ -29,6 +29,7 @@ class WithdrawalTourTest extends TestCase
         View::share('seo', [(object) ['keyword' => 'Test', 'description' => 'Test']]);
         $this->mock(WithdrawalBalanceService::class, function ($mock) {
             $mock->shouldReceive('grossEarningsFor')->zeroOrMoreTimes()->andReturn(0);
+            $mock->shouldReceive('availableBalanceFor')->zeroOrMoreTimes()->andReturn(0);
             $mock->shouldReceive('deductedWithdrawalsFor')->zeroOrMoreTimes()->andReturn(0);
         });
     }

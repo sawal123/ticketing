@@ -163,6 +163,18 @@ class DashboardPenarikanBankAndWithdrawAllTest extends TestCase
             ->assertSet('selectedBank.bank_account_number', null);
     }
 
+    public function test_halaman_penarikan_menampilkan_card_saldo_dapat_ditarik(): void
+    {
+        $tenant = $this->makeUser(['uid' => 'tenant-uid', 'role' => 'penyewa']);
+        $this->mockBalance(3742000);
+
+        Livewire::actingAs($tenant)
+            ->test(PenarikanIndex::class)
+            ->assertSet('availableSaldo', 3742000)
+            ->assertSee('Saldo Dapat Ditarik')
+            ->assertSee('Rp 3.742.000');
+    }
+
     private function makeUser(array $overrides = []): User
     {
         static $counter = 1;

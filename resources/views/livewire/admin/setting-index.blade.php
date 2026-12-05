@@ -39,6 +39,11 @@
                 <i data-lucide="file-badge" class="w-5 h-5"></i>
                 <span class="font-medium text-sm">Identitas Legal</span>
             </button>
+            <button wire:click="setTab('lite-mou')"
+                class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 {{ $activeTab === 'lite-mou' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-200 dark:shadow-none' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                <i data-lucide="shield-check" class="w-5 h-5"></i>
+                <span class="font-medium text-sm">MoU Ringan (Lite)</span>
+            </button>
         </div>
 
         <!-- Main Content -->
@@ -315,6 +320,34 @@
                                     <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
                                     Memproses...
                                 </span>
+                            </x-admin.button>
+                        </div>
+                    </form>
+                </x-admin.card>
+            @elseif($activeTab === 'lite-mou')
+                <x-admin.card title="Pengaturan Skema MoU Ringan (Lite)">
+                    <form wire:submit="updateLiteMouConfig" class="space-y-5">
+                        <p class="text-sm text-slate-500 dark:text-slate-400">
+                            Atur aktivasi dan batas maksimal kuota tiket default untuk event skala kecil yang menggunakan Skema MoU Ringan (tanpa upload PDF MoU).
+                        </p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2 uppercase tracking-wider">Batas Maksimal Tiket Default</label>
+                                <input type="number" min="1" max="100000" wire:model="liteMouMaxTickets"
+                                    class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-2xl text-slate-900 dark:text-white">
+                                @error('liteMouMaxTickets') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                            </div>
+                            <div class="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-600 px-4 py-3 bg-slate-50 dark:bg-slate-700/50">
+                                <span class="text-sm font-semibold text-slate-700 dark:text-slate-200">Aktifkan Skema Lite</span>
+                                <label class="relative inline-flex items-center cursor-pointer">
+                                    <input type="checkbox" wire:model="liteMouEnabled" class="sr-only peer">
+                                    <div class="w-11 h-6 bg-slate-200 rounded-full peer dark:bg-slate-600 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="flex justify-end pt-2">
+                            <x-admin.button type="submit" variant="primary" loadingTarget="updateLiteMouConfig">
+                                Simpan Skema MoU Ringan
                             </x-admin.button>
                         </div>
                     </form>

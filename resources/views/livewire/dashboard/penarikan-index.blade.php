@@ -36,8 +36,14 @@
     @endif
 
     <!-- Stats Section -->
-    <div data-tour="withdrawal-summary" class="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <x-admin.card title="Total Saldo (Non-Cash)" icon="banknote" iconColor="indigo">
+    <div data-tour="withdrawal-summary" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+        <x-admin.card title="Saldo Dapat Ditarik" icon="wallet" iconColor="indigo">
+            <div class="text-2xl font-bold text-indigo-600 dark:text-indigo-400">
+                Rp {{ number_format($availableSaldo, 0, ',', '.') }}
+            </div>
+            <p class="text-[10px] text-slate-500 mt-1">Saldo bersih yang tersedia untuk ditarik saat ini</p>
+        </x-admin.card>
+        <x-admin.card title="Total Saldo (Non-Cash)" icon="banknote" iconColor="slate">
             <div class="text-2xl font-bold text-slate-800 dark:text-white">
                 Rp {{ number_format($totalSaldo, 0, ',', '.') }}
             </div>

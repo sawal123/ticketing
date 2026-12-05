@@ -92,6 +92,10 @@ class EventDetail extends Component
 
     public $cashFeePercent = '0';
 
+    public $liteMaxTicketsOverride = '';
+
+    public $liteQuotaOverrideReason = '';
+
     public $bankRejectionReason = '';
 
     public $organizerLetterRejectionReason = '';
@@ -389,6 +393,8 @@ class EventDetail extends Component
                 : Event::CASH_FEE_MODE_GLOBAL);
         $this->cashFeeFixed = (string) ((int) ($event->cash_fee_fixed ?? 0));
         $this->cashFeePercent = (string) ((float) ($event->cash_fee_percent ?? 0));
+        $this->liteMaxTicketsOverride = $event->lite_max_tickets_override ? (string) $event->lite_max_tickets_override : '';
+        $this->liteQuotaOverrideReason = (string) ($event->lite_quota_override_reason ?? '');
         $event->load(['eventPaymentGateways' => function ($query) {
             $query->select([
                 'id',
@@ -678,6 +684,36 @@ class EventDetail extends Component
         }
 
         session()->flash('message', 'Pengaturan biaya layanan transaksi tunai (cash) berhasil disimpan.');
+    }
+
+    public function saveLiteQuotaOverride(): void
+    {
+        $actor = Auth::user();
+        abort_unless($actor && strtolower((string) $actor->role) === 'admin', 403);
+
+        $this->validate([
+            'liteMaxTicketsOverride' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'liteQuotaOverrideReason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $event = $this->getCurrentEventModel();
+        $event->update([
+            'lite_max_tickets_override' => filled($this->liteMaxTicketsOverride) ? (int) $this->liteMaxTicketsOverride : null,
+            'lite_quota_override_reason' => trim((string) $this->liteQuotaOverrideReason) ?: null,
+        ]);
+
+        session()->flash('message', 'Batas kuota Skema MoU Ringan khusus event berhasil disimpan.');
+    }
+
+    public function requireFullMou(): void
+    {
+        $actor = Auth::user();
+        abort_unless($actor && strtolower((string) $actor->role) === 'admin', 403);
+
+        $event = $this->getCurrentEventModel();
+        $event->update(['mou_tier' => Event::MOU_TIER_FULL]);
+
+        session()->flash('message', 'Event diubah ke skema Full MoU.');
     }
 
     public function allowCashScan(string $cartUid): void

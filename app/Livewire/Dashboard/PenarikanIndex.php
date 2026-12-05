@@ -40,6 +40,8 @@ class PenarikanIndex extends Component
     // Stats
     public $totalSaldo = 0;
 
+    public $availableSaldo = 0;
+
     public $pendingWithdrawal = 0;
 
     public $successWithdrawal = 0;
@@ -60,6 +62,7 @@ class PenarikanIndex extends Component
         $balances = app(WithdrawalBalanceService::class);
 
         $this->totalSaldo = $balances->grossEarningsFor($ownerId);
+        $this->availableSaldo = $balances->availableBalanceFor($ownerId);
         $this->pendingWithdrawal = $balances->deductedWithdrawalsFor($ownerId, ['PENDING', 'PROCESSING']);
         $this->successWithdrawal = $balances->deductedWithdrawalsFor($ownerId, ['SUCCESS']);
     }

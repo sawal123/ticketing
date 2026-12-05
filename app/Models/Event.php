@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 
 class Event extends Model
 {
@@ -20,6 +21,10 @@ class Event extends Model
     public const CASH_FEE_MODE_GLOBAL = 'global';
 
     public const CASH_FEE_MODE_MANUAL = 'manual';
+
+    public const MOU_TIER_LITE = 'lite';
+
+    public const MOU_TIER_FULL = 'full';
 
     public const REGISTRATION_MODES = [
         self::REGISTRATION_MODE_TICKETING,
@@ -56,6 +61,12 @@ class Event extends Model
         'cash_fee_fixed',
         'cash_fee_percent',
         'show_on_landing',
+        'mou_tier',
+        'lite_max_tickets_override',
+        'lite_quota_override_reason',
+        'lite_agreement_accepted_at',
+        'lite_agreement_accepted_by',
+        'lite_agreement_ip',
     ];
 
     protected $casts = [
@@ -65,6 +76,8 @@ class Event extends Model
         'cash_fee_fixed' => 'integer',
         'cash_fee_percent' => 'decimal:2',
         'show_on_landing' => 'boolean',
+        'lite_max_tickets_override' => 'integer',
+        'lite_agreement_accepted_at' => 'datetime',
     ];
 
     public function scopeVisibleOnLanding($query)
@@ -79,6 +92,66 @@ class Event extends Model
     public function isVisibleOnLanding(): bool
     {
         return (bool) ($this->show_on_landing ?? true);
+    }
+
+    public static function globalLiteMouConfig(): array
+    {
+        try {
+            if (! Schema::hasTable('landings') || ! Schema::hasColumn('landings', 'lite_mou_enabled')) {
+                return ['enabled' => true, 'max_tickets' => 100];
+            }
+
+            $landing = Landing::query()
+                ->select(['lite_mou_enabled', 'lite_mou_max_tickets'])
+                ->first();
+
+            return [
+                'enabled' => $landing ? (bool) ($landing->lite_mou_enabled ?? true) : true,
+                'max_tickets' => $landing && (int) ($landing->lite_mou_max_tickets ?? 0) > 0
+                    ? (int) $landing->lite_mou_max_tickets
+                    : 100,
+            ];
+        } catch (\Throwable) {
+            return ['enabled' => true, 'max_tickets' => 100];
+        }
+    }
+
+    public function isLiteMou(): bool
+    {
+        return ($this->mou_tier ?? self::MOU_TIER_FULL) === self::MOU_TIER_LITE;
+    }
+
+    public function effectiveLiteMaxTickets(): int
+    {
+        if ((int) ($this->lite_max_tickets_override ?? 0) > 0) {
+            return (int) $this->lite_max_tickets_override;
+        }
+
+        return self::globalLiteMouConfig()['max_tickets'];
+    }
+
+    public function totalActiveTicketQuota(?int $excludeHargaId = null): int
+    {
+        return (int) Harga::query()
+            ->where('uid', $this->uid)
+            ->where('status', 'active')
+            ->when($excludeHargaId !== null, fn ($q) => $q->where('id', '!=', $excludeHargaId))
+            ->sum('qty');
+    }
+
+    public function hasVerifiedFullMou(): bool
+    {
+        $agreement = Agreement::query()
+            ->where('event_uid', $this->uid)
+            ->where('status', Agreement::STATUS_COMPLETED)
+            ->orderByRaw("CASE WHEN type = 'addendum' THEN 2 ELSE 1 END DESC")
+            ->orderByDesc('version')
+            ->first();
+
+        return $agreement !== null
+            && $agreement->signed_review_status === Agreement::SIGNED_REVIEW_VERIFIED
+            && filled($agreement->signed_pdf_path)
+            && Storage::disk('local')->exists($agreement->signed_pdf_path);
     }
 
     public function effectiveCashFeeConfig(): array

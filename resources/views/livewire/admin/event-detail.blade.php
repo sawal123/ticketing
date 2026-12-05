@@ -263,6 +263,51 @@
 
         @elseif($activeTab === 'pembayaran' && $canSeePaymentTab)
             <div class="space-y-6">
+            <x-admin.card title="Skema MoU &amp; Batas Kuota Event">
+                <div class="space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <div class="text-xs font-bold uppercase text-slate-500">Skema Saat Ini</div>
+                            <div class="mt-1 flex items-center gap-2">
+                                <span class="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold uppercase {{ $event->isLiteMou() ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' }}">
+                                    {{ $event->isLiteMou() ? 'MoU Ringan (Lite)' : 'Full MoU' }}
+                                </span>
+                                @if ($event->isLiteMou())
+                                    <span class="text-xs text-slate-500 dark:text-slate-400">
+                                        Batas efektif: <strong>{{ $event->effectiveLiteMaxTickets() }} tiket</strong>
+                                    </span>
+                                @endif
+                            </div>
+                        </div>
+                        @if ($event->isLiteMou())
+                            <x-admin.button type="button" variant="secondary" wire:click="requireFullMou" loadingTarget="requireFullMou">
+                                Wajibkan Full MoU
+                            </x-admin.button>
+                        @endif
+                    </div>
+
+                    @if ($event->isLiteMou())
+                        <form wire:submit="saveLiteQuotaOverride" class="grid grid-cols-1 md:grid-cols-3 gap-4 items-end pt-2 border-t border-slate-100 dark:border-slate-700">
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Override Kuota Khusus Event</label>
+                                <input type="number" min="1" wire:model="liteMaxTicketsOverride" placeholder="Kosongkan untuk ikut global"
+                                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                                @error('liteMaxTicketsOverride') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Catatan Admin (Opsional)</label>
+                                <input type="text" wire:model="liteQuotaOverrideReason" placeholder="Mis. Penambahan kuota atas persetujuan EO"
+                                    class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-800 dark:border-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                            </div>
+                            <div class="flex justify-end">
+                                <x-admin.button type="submit" variant="primary" loadingTarget="saveLiteQuotaOverride">
+                                    Simpan Override Kuota
+                                </x-admin.button>
+                            </div>
+                        </form>
+                    @endif
+                </div>
+            </x-admin.card>
             <x-admin.card title="Verifikasi OTP Email">
                 <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                     <div class="space-y-2">

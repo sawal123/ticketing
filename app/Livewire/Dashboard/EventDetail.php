@@ -1119,6 +1119,14 @@ class EventDetail extends Component
             return;
         }
 
+        $quotaError = $this->liteQuotaViolationMessage((int) $validated['newHarga']['qty']);
+        if ($quotaError !== null) {
+            $this->addError('newHarga.qty', $quotaError);
+            session()->flash('error', $quotaError);
+
+            return;
+        }
+
         $attributes = [
             'uid' => $this->eventUid,
             'kategori' => $validated['newHarga']['kategori'],
@@ -1185,6 +1193,14 @@ class EventDetail extends Component
             return;
         }
 
+        $quotaError = $this->liteQuotaViolationMessage((int) $this->editingHarga['qty'], $harga->id);
+        if ($quotaError !== null) {
+            $this->addError('editingHarga.qty', $quotaError);
+            session()->flash('error', $quotaError);
+
+            return;
+        }
+
         $attributes = [
             'kategori' => $this->editingHarga['kategori'],
             'qty' => (int) $this->editingHarga['qty'],
@@ -1201,6 +1217,68 @@ class EventDetail extends Component
 
         $this->dispatch('close-modal', name: 'edit-ticket-modal');
         session()->flash('message', 'Data tiket berhasil diperbarui.');
+    }
+
+    public function acceptLiteAgreement(): void
+    {
+        $event = $this->getEventData();
+
+        if (! $event->isLiteMou()) {
+            session()->flash('error', 'Event ini menggunakan skema Full MoU.');
+
+            return;
+        }
+
+        if (! Event::globalLiteMouConfig()['enabled']) {
+            session()->flash('error', 'Skema MoU Ringan sedang dinonaktifkan. Silakan upgrade ke Full MoU.');
+
+            return;
+        }
+
+        $event->update([
+            'lite_agreement_accepted_at' => now(),
+            'lite_agreement_accepted_by' => (string) auth()->user()->uid,
+            'lite_agreement_ip' => request()->ip(),
+        ]);
+
+        session()->flash('message', 'Persetujuan digital MoU Ringan berhasil disimpan.');
+    }
+
+    public function upgradeToFullMou(): void
+    {
+        $event = $this->getEventData();
+
+        if (! $event->isLiteMou()) {
+            session()->flash('message', 'Event ini sudah berada pada skema Full MoU.');
+
+            return;
+        }
+
+        $event->update([
+            'mou_tier' => Event::MOU_TIER_FULL,
+        ]);
+
+        session()->flash('message', 'Event berhasil di-upgrade ke Full MoU tanpa membuat event baru. Penjualan kuota awal tetap berjalan; silakan lengkapi dokumen & Signed MoU PDF untuk membuka batas kuota.');
+    }
+
+    private function liteQuotaViolationMessage(int $newQty, ?int $excludeHargaId = null): ?string
+    {
+        $event = $this->getEventData();
+        $projectedTotal = $event->totalActiveTicketQuota($excludeHargaId) + $newQty;
+        $maxLite = $event->effectiveLiteMaxTickets();
+
+        if ($event->isLiteMou() && $projectedTotal > $maxLite) {
+            return "Total kuota tiket ({$projectedTotal}) melebihi batas Skema MoU Ringan ({$maxLite} tiket). Silakan Upgrade ke Full MoU atau hubungi Admin GoTik.";
+        }
+
+        if (! $event->isLiteMou()
+            && $event->lite_agreement_accepted_at !== null
+            && ! $event->hasVerifiedFullMou()
+            && $projectedTotal > $maxLite) {
+            return "Event sedang dalam proses Upgrade ke Full MoU. Penambahan kuota di atas {$maxLite} tiket baru dapat dilakukan setelah Signed MoU Full diverifikasi Admin.";
+        }
+
+        return null;
     }
 
     private function resolveValidatedPromoPayload(array $input, string $prefix): ?array

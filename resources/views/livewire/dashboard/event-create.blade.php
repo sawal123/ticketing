@@ -122,6 +122,30 @@
                         <h2 class="text-lg font-black text-slate-800 dark:text-white">Informasi Penyelenggara</h2>
                         <p class="text-sm text-slate-500 dark:text-slate-400">Data penyelenggara ini disimpan per event dan tidak mengikuti perubahan profil akun.</p>
                     </div>
+                    @php
+                        $liteConfig = \App\Models\Event::globalLiteMouConfig();
+                    @endphp
+                    @if ($liteConfig['enabled'])
+                        <div class="mb-6 rounded-2xl border border-indigo-200 dark:border-indigo-700/50 bg-indigo-50/50 dark:bg-indigo-900/20 p-4">
+                            <label class="block text-[11px] font-black text-indigo-600 dark:text-indigo-300 uppercase tracking-[0.1em] mb-2">Skema Kerja Sama (MoU)</label>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                <label class="flex items-start gap-3 p-3 rounded-xl border cursor-pointer {{ $mou_tier === 'lite' ? 'border-indigo-500 bg-white dark:bg-slate-800 shadow-sm' : 'border-slate-200 dark:border-slate-700' }}">
+                                    <input type="radio" wire:model.live="mou_tier" value="lite" class="mt-1">
+                                    <div>
+                                        <div class="text-sm font-bold text-slate-800 dark:text-white">Skema Ringan (≤ {{ $liteConfig['max_tickets'] }} Tiket)</div>
+                                        <div class="text-xs text-slate-500 dark:text-slate-400">Tanpa upload surat resmi, KTP, atau PDF MoU. Cukup isi rekening pencairan &amp; setujui syarat digital.</div>
+                                    </div>
+                                </label>
+                                <label class="flex items-start gap-3 p-3 rounded-xl border cursor-pointer {{ $mou_tier === 'full' ? 'border-indigo-500 bg-white dark:bg-slate-800 shadow-sm' : 'border-slate-200 dark:border-slate-700' }}">
+                                    <input type="radio" wire:model.live="mou_tier" value="full" class="mt-1">
+                                    <div>
+                                        <div class="text-sm font-bold text-slate-800 dark:text-white">Skema Reguler (Full MoU)</div>
+                                        <div class="text-xs text-slate-500 dark:text-slate-400">Kuota tiket tak terbatas. Wajib melengkapi dokumen legalitas &amp; Signed MoU PDF.</div>
+                                    </div>
+                                </label>
+                            </div>
+                        </div>
+                    @endif
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
                             <label class="block text-[11px] font-black text-slate-400 uppercase tracking-[0.1em] mb-2">Nama Penyelenggara</label>
