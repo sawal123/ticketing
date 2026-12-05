@@ -583,6 +583,7 @@
                                         <div class="pay-option {{ $selectedPaymentGatewayId === $gateway->id ? 'selected' : '' }}"
                                             id="card{{ $gateway->id }}" style="cursor:pointer;"
                                             data-payment-id="{{ $gateway->id }}"
+                                            data-payment-name="{{ $gateway->payment }}"
                                             data-resolved-fee="{{ (int) ($gateway->resolved_internet_fee ?? 0) }}"
                                             onclick="selectPayment({{ $gateway->id }}, {{ (int) ($gateway->resolved_internet_fee ?? 0) }}, this)">
 
@@ -692,7 +693,7 @@
                         {{-- PAYMENT METHOD --}}
                         <div class="detail-row">
                             <span class="label">Metode Pembayaran</span>
-                            <span class="value" style="text-transform: uppercase;">
+                            <span class="value" id="payment-method-display" style="text-transform: uppercase;">
                                 {{ $iFee->payment ?? ($cart->payment_type ? str_replace('_', ' ', $cart->payment_type) : 'Belum dipilih') }}
                             </span>
                         </div>
@@ -877,6 +878,12 @@
             document.querySelectorAll('.pay-option').forEach(c => c.classList.remove('selected'));
             card.classList.add('selected');
 
+            const paymentMethodDisplay = document.getElementById('payment-method-display');
+            const selectedMethodName = card.dataset.paymentName || card.querySelector('.pay-name')?.textContent?.trim() || '';
+            if (paymentMethodDisplay && selectedMethodName) {
+                paymentMethodDisplay.textContent = selectedMethodName;
+            }
+
             @if ($cart->status === \App\Models\Cart::STATUS_RESERVED && $cart->gross_amount === null)
                 updateCheckoutTotals(resolvedInternetFee);
             @endif
@@ -890,6 +897,11 @@
                     const selectedCard = document.querySelector(`.pay-option[data-payment-id="${selectedPaymentId}"]`);
 
                     if (selectedCard) {
+                        const paymentMethodDisplay = document.getElementById('payment-method-display');
+                        const selectedMethodName = selectedCard.dataset.paymentName || selectedCard.querySelector('.pay-name')?.textContent?.trim() || '';
+                        if (paymentMethodDisplay && selectedMethodName) {
+                            paymentMethodDisplay.textContent = selectedMethodName;
+                        }
                         updateCheckoutTotals(parseInt(selectedCard.dataset.resolvedFee, 10) || 0);
                     }
                 } else {
