@@ -13,6 +13,7 @@ use App\Services\Agreements\AgreementVersioningService;
 use App\Services\SecureImageStorage;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -169,7 +170,7 @@ class EventCreate extends Component
             $this->email = $user?->email;
             $this->address = $user?->alamat;
             $this->registration_mode = Event::REGISTRATION_MODE_TICKETING;
-            $this->mou_tier = Event::globalLiteMouConfig()['enabled'] ? Event::MOU_TIER_LITE : Event::MOU_TIER_FULL;
+            $this->mou_tier = Event::MOU_TIER_FULL;
         }
     }
 
