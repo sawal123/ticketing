@@ -187,6 +187,7 @@
 
 @if ($user)
 <div class="offcanvas offcanvas-bottom mobile-more-offcanvas" tabindex="-1" id="mobileMoreOffcanvas" aria-labelledby="mobileMoreOffcanvasLabel">
+    <div class="mobile-more-handle" aria-hidden="true"></div>
     <div class="offcanvas-header mobile-more-header">
         <div class="mobile-more-user">
             <div class="nav-avatar">{{ strtoupper(substr($user->name, 0, 1)) }}</div>
@@ -519,7 +520,16 @@
     border-top: 1px solid var(--border, rgba(108, 92, 231, 0.2));
     transform: translateY(100%);
     visibility: hidden;
-    transition: transform 0.28s ease, visibility 0.28s ease;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.28s ease;
+    touch-action: pan-y;
+}
+.mobile-more-handle {
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border, rgba(167, 139, 250, 0.35));
+    margin: 10px auto 0;
+    flex-shrink: 0;
 }
 .mobile-more-offcanvas.showing,
 .mobile-more-offcanvas.show {
@@ -582,6 +592,8 @@
 }
 .mobile-more-body {
     padding: 12px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
 }
 .mobile-more-list {
     display: flex;
@@ -690,5 +702,97 @@
                 closeSearchModal();
             }
         }
+    });
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const moreOffcanvas = document.getElementById('mobileMoreOffcanvas');
+        if (!moreOffcanvas) return;
+
+        const bodyEl = moreOffcanvas.querySelector('.mobile-more-body');
+        let startY = 0;
+        let currentY = 0;
+        let startTime = 0;
+        let isDragging = false;
+        let canDrag = false;
+
+        moreOffcanvas.addEventListener('touchstart', function(e) {
+            if (!moreOffcanvas.classList.contains('show') || e.touches.length !== 1) return;
+            const inBody = bodyEl && bodyEl.contains(e.target);
+            canDrag = !inBody || bodyEl.scrollTop <= 0;
+            startY = e.touches[0].clientY;
+            currentY = 0;
+            startTime = Date.now();
+            isDragging = false;
+        }, { passive: true });
+
+        moreOffcanvas.addEventListener('touchmove', function(e) {
+            if (!canDrag || e.touches.length !== 1) return;
+            const deltaY = e.touches[0].clientY - startY;
+
+            if (!isDragging) {
+                if (deltaY > 6) {
+                    isDragging = true;
+                    moreOffcanvas.style.transition = 'none';
+                } else if (deltaY < -6) {
+                    canDrag = false;
+                    return;
+                } else {
+                    return;
+                }
+            }
+
+            currentY = Math.max(0, deltaY);
+            moreOffcanvas.style.transform = 'translateY(' + currentY + 'px)';
+
+            const backdrop = document.querySelector('.offcanvas-backdrop.show');
+            if (backdrop) {
+                const ratio = Math.min(1, currentY / Math.max(1, moreOffcanvas.offsetHeight));
+                backdrop.style.transition = 'none';
+                backdrop.style.opacity = String(Math.max(0.05, 0.5 * (1 - ratio)));
+            }
+
+            if (e.cancelable) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+
+        function endSwipe() {
+            if (!isDragging) {
+                canDrag = false;
+                return;
+            }
+            isDragging = false;
+            canDrag = false;
+
+            const elapsed = Math.max(1, Date.now() - startTime);
+            const velocity = currentY / elapsed;
+            const threshold = Math.min(110, moreOffcanvas.offsetHeight * 0.28);
+
+            moreOffcanvas.style.transition = '';
+            const backdrop = document.querySelector('.offcanvas-backdrop');
+            if (backdrop) {
+                backdrop.style.transition = '';
+                backdrop.style.opacity = '';
+            }
+
+            if (currentY > threshold || velocity > 0.45) {
+                moreOffcanvas.style.transform = 'translateY(100%)';
+                if (window.bootstrap && window.bootstrap.Offcanvas) {
+                    window.bootstrap.Offcanvas.getOrCreateInstance(moreOffcanvas).hide();
+                } else {
+                    moreOffcanvas.classList.remove('show');
+                }
+            } else {
+                moreOffcanvas.style.transform = '';
+            }
+            currentY = 0;
+        }
+
+        moreOffcanvas.addEventListener('touchend', endSwipe, { passive: true });
+        moreOffcanvas.addEventListener('touchcancel', endSwipe, { passive: true });
+        moreOffcanvas.addEventListener('hidden.bs.offcanvas', function() {
+            moreOffcanvas.style.transform = '';
+            moreOffcanvas.style.transition = '';
+        });
     });
 </script>

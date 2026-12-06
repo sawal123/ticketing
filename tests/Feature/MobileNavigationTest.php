@@ -98,6 +98,7 @@ class MobileNavigationTest extends TestCase
             ->assertSee('<span class="mbn-label">Profil</span>', false)
             ->assertSee('<span class="mbn-label">Lainnya</span>', false)
             ->assertSee('id="mobileMoreOffcanvas"', false)
+            ->assertSee('mobile-more-handle', false)
             ->assertSee('action="'.route('logout').'"', false)
             ->assertSee('Keluar');
     }
