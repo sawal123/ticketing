@@ -661,8 +661,10 @@ body::after {
         flex-direction: row;
     }
 
+    .checkout-layout .event-card,
     .event-card {
         position: static;
+        top: auto;
     }
     .pay-options-grid {
         grid-template-columns: 1fr;
