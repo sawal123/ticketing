@@ -560,51 +560,83 @@
 
             <!-- PAYMENT METHOD -->
             @if ($canChangePaymentMethod ?? false)
+                @php
+                    $selectedGatewayObj = collect($payment ?? [])->firstWhere('id', $selectedPaymentGatewayId);
+                @endphp
                 <div class="card">
                     <div class="card-header">
                         <div class="card-icon" style="background:rgba(108,92,231,0.12);">💳</div>
                         <div class="card-title">Metode Pembayaran</div>
                     </div>
-                    <div class="card-body" style="padding-top:0;">
+                    <div class="card-body">
                         @if ($hasActivePaymentLink)
                             <div style="margin:0 0 14px;font-size:12px;color:var(--muted);line-height:1.5;">
                                 Transaksi belum dibayar. Anda masih dapat mengganti metode pembayaran selama masa pembayaran belum berakhir.
                             </div>
                         @endif
-                        <div class="pay-accordion">
-                            <div class="pay-accordion-header" onclick="toggleAccordion(this)">
-                                <span class="pay-accordion-label">Pilih Metode</span>
-                                <span class="pay-chevron open">▲</span>
-                            </div>
+                        <div class="pay-accordion is-open" id="payAccordion">
+                            <button type="button" class="pay-accordion-header" onclick="toggleAccordion(this)" aria-expanded="true" aria-controls="payOptionsWrap">
+                                <span class="pay-accordion-title-wrap">
+                                    <span class="pay-accordion-label">Pilih Metode</span>
+                                    <span class="pay-selected-pill" id="paySelectedPill">
+                                        @if ($selectedGatewayObj)
+                                            {{ $selectedGatewayObj->payment }} &bull; Rp{{ number_format($selectedGatewayObj->resolved_internet_fee ?? 0, 0, ',', '.') }}
+                                        @else
+                                            Belum dipilih
+                                        @endif
+                                    </span>
+                                </span>
+                                <span class="pay-chevron open" aria-hidden="true">▾</span>
+                            </button>
 
                             @if ($hasAvailablePaymentGateways)
-                                <div class="pay-options-grid" id="payOptions">
-                                    @foreach ($payment as $gateway)
-                                        <div class="pay-option {{ $selectedPaymentGatewayId === $gateway->id ? 'selected' : '' }}"
-                                            id="card{{ $gateway->id }}" style="cursor:pointer;"
-                                            data-payment-id="{{ $gateway->id }}"
-                                            data-payment-name="{{ $gateway->payment }}"
-                                            data-resolved-fee="{{ (int) ($gateway->resolved_internet_fee ?? 0) }}"
-                                            onclick="selectPayment({{ $gateway->id }}, {{ (int) ($gateway->resolved_internet_fee ?? 0) }}, this)">
+                                <div class="pay-options-collapse" id="payOptionsWrap">
+                                    <div class="pay-options-grid" id="payOptions">
+                                        @foreach ($payment as $gateway)
+                                            @php
+                                                $gatewayFee = (int) ($gateway->resolved_internet_fee ?? 0);
+                                            @endphp
+                                            <div class="pay-option {{ $selectedPaymentGatewayId === $gateway->id ? 'selected' : '' }}"
+                                                id="card{{ $gateway->id }}"
+                                                role="button"
+                                                tabindex="0"
+                                                data-payment-id="{{ $gateway->id }}"
+                                                data-payment-name="{{ $gateway->payment }}"
+                                                data-resolved-fee="{{ $gatewayFee }}"
+                                                onclick="selectPayment({{ $gateway->id }}, {{ $gatewayFee }}, this)"
+                                                onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectPayment({{ $gateway->id }}, {{ $gatewayFee }}, this);}">
 
-                                            <div class="pay-logo" style="padding:8px;">
-                                                <img src="{{ asset('storage/' . $gateway->icon) }}"
-                                                    style="width:40px; height:22px; object-fit:contain;"
-                                                    alt="{{ $gateway->payment }}">
-                                            </div>
+                                                <div class="pay-option-left">
+                                                    <div class="pay-logo">
+                                                        @if (! empty($gateway->icon))
+                                                            <img src="{{ asset('storage/' . $gateway->icon) }}"
+                                                                alt=""
+                                                                onerror="this.style.display='none';if(this.nextElementSibling){this.nextElementSibling.style.display='flex';}">
+                                                            <span class="pay-logo-fallback" style="display:none;">{{ strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $gateway->payment), 0, 4)) }}</span>
+                                                        @else
+                                                            <span class="pay-logo-fallback">{{ strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $gateway->payment), 0, 4)) }}</span>
+                                                        @endif
+                                                    </div>
 
-                                            <div>
-                                                <div class="pay-name">{{ $gateway->payment }}</div>
-                                                <div class="pay-fee">
-                                                    Biaya: Rp{{ number_format($gateway->resolved_internet_fee ?? 0, 0, ',', '.') }}
+                                                    <div class="pay-meta">
+                                                        <div class="pay-name">{{ $gateway->payment }}</div>
+                                                        <div class="pay-fee">
+                                                            @if ($gatewayFee > 0)
+                                                                Biaya: Rp{{ number_format($gatewayFee, 0, ',', '.') }}
+                                                            @else
+                                                                Tanpa biaya tambahan
+                                                            @endif
+                                                        </div>
+                                                    </div>
                                                 </div>
-                                            </div>
 
-                                        </div>
-                                    @endforeach
+                                                <span class="pay-radio" aria-hidden="true"></span>
+                                            </div>
+                                        @endforeach
+                                    </div>
                                 </div>
                             @else
-                                <div style="padding:16px 0;color:var(--muted);font-size:13px;">
+                                <div style="padding:16px;color:var(--muted);font-size:13px;border-top:1px solid var(--border);">
                                     Tidak ada metode pembayaran yang tersedia untuk event ini.
                                 </div>
                             @endif
@@ -872,6 +904,20 @@
             document.getElementById('grand-total').textContent = formatRupiah(totalAkhir);
         }
 
+        function toggleAccordion(header) {
+            const accordion = header.closest('.pay-accordion');
+            const wrap = document.getElementById('payOptionsWrap');
+            const chevron = header.querySelector('.pay-chevron');
+            if (!accordion || !wrap) return;
+
+            const isOpen = accordion.classList.toggle('is-open');
+            header.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+            if (chevron) {
+                chevron.classList.toggle('open', isOpen);
+            }
+            wrap.style.display = isOpen ? 'block' : 'none';
+        }
+
         function selectPayment(paymentId, resolvedInternetFee, card) {
             document.getElementById('selectedPayment').value = paymentId;
 
@@ -882,6 +928,14 @@
             const selectedMethodName = card.dataset.paymentName || card.querySelector('.pay-name')?.textContent?.trim() || '';
             if (paymentMethodDisplay && selectedMethodName) {
                 paymentMethodDisplay.textContent = selectedMethodName;
+            }
+
+            const pill = document.getElementById('paySelectedPill');
+            if (pill && selectedMethodName) {
+                const feeNum = parseInt(resolvedInternetFee, 10) || 0;
+                pill.textContent = feeNum > 0
+                    ? selectedMethodName + ' • ' + formatRupiah(feeNum)
+                    : selectedMethodName + ' • Gratis';
             }
 
             @if ($cart->status === \App\Models\Cart::STATUS_RESERVED && $cart->gross_amount === null)
