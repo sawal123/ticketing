@@ -69,7 +69,7 @@ class MobileNavigationTest extends TestCase
         $response = $this->get('/ticket/'.$event->slug);
 
         $response->assertOk()
-            ->assertSee('class="mobile-bottom-nav "', false)
+            ->assertSee('class="mobile-bottom-nav"', false)
             ->assertSee('Beranda')
             ->assertSee('Jual Tiket')
             ->assertSee('Pesanan')
@@ -77,7 +77,7 @@ class MobileNavigationTest extends TestCase
             ->assertSee('Sign In');
     }
 
-    public function test_authenticated_user_sees_profile_in_mobile_bottom_navigation_on_ticket_page(): void
+    public function test_authenticated_user_sees_profile_and_more_offcanvas_with_logout_in_mobile_nav(): void
     {
         $event = $this->createPublicEvent();
         $buyer = User::create([
@@ -92,9 +92,13 @@ class MobileNavigationTest extends TestCase
         $response = $this->actingAs($buyer)->get('/ticket/'.$event->slug);
 
         $response->assertOk()
-            ->assertSee('class="mobile-bottom-nav mobile-bottom-nav--auth"', false)
+            ->assertSee('class="mobile-bottom-nav"', false)
             ->assertSee('Tiket Saya')
             ->assertSee('href="'.url('/profile').'"', false)
-            ->assertSee('<span class="mbn-label">Profil</span>', false);
+            ->assertSee('<span class="mbn-label">Profil</span>', false)
+            ->assertSee('<span class="mbn-label">Lainnya</span>', false)
+            ->assertSee('id="mobileMoreOffcanvas"', false)
+            ->assertSee('action="'.route('logout').'"', false)
+            ->assertSee('Keluar');
     }
 }
