@@ -143,24 +143,16 @@
 
 </header>
 
-<div class="mobile-bottom-nav {{ $user ? 'mobile-bottom-nav--auth' : '' }}" role="navigation" aria-label="Navigasi Mobile">
+<div class="mobile-bottom-nav" role="navigation" aria-label="Navigasi Mobile">
     <a href="{{ url('/') }}" class="mbn-item {{ request()->is('/') ? 'is-active' : '' }}">
         <i data-lucide="home" class="mbn-icon"></i>
         <span class="mbn-label">Beranda</span>
     </a>
-    <a href="{{ route('organizer.partnership') }}" class="mbn-item {{ request()->routeIs('organizer.partnership') ? 'is-active' : '' }}">
-        <i data-lucide="handshake" class="mbn-icon"></i>
-        <span class="mbn-label">Jual Tiket</span>
-    </a>
-    <a href="{{ route('orders.lookup') }}" class="mbn-item {{ request()->routeIs('orders.lookup') ? 'is-active' : '' }}">
-        <i data-lucide="search" class="mbn-icon"></i>
-        <span class="mbn-label">Pesanan</span>
-    </a>
-    <a href="{{ route('buyer.help') }}" class="mbn-item {{ request()->routeIs('buyer.help') ? 'is-active' : '' }}">
-        <i data-lucide="help-circle" class="mbn-icon"></i>
-        <span class="mbn-label">Bantuan</span>
-    </a>
     @if ($user)
+        <a href="{{ route('orders.lookup') }}" class="mbn-item {{ request()->routeIs('orders.lookup') ? 'is-active' : '' }}">
+            <i data-lucide="search" class="mbn-icon"></i>
+            <span class="mbn-label">Pesanan</span>
+        </a>
         <a href="{{ route('tickets.mine') }}" class="mbn-item {{ request()->routeIs('tickets.mine') ? 'is-active' : '' }}">
             <i data-lucide="ticket" class="mbn-icon"></i>
             <span class="mbn-label">Tiket Saya</span>
@@ -169,13 +161,92 @@
             <i data-lucide="user" class="mbn-icon"></i>
             <span class="mbn-label">Profil</span>
         </a>
+        <button type="button" class="mbn-item mbn-btn" data-bs-toggle="offcanvas" data-bs-target="#mobileMoreOffcanvas" aria-controls="mobileMoreOffcanvas">
+            <i data-lucide="layout-grid" class="mbn-icon"></i>
+            <span class="mbn-label">Lainnya</span>
+        </button>
     @else
+        <a href="{{ route('organizer.partnership') }}" class="mbn-item {{ request()->routeIs('organizer.partnership') ? 'is-active' : '' }}">
+            <i data-lucide="handshake" class="mbn-icon"></i>
+            <span class="mbn-label">Jual Tiket</span>
+        </a>
+        <a href="{{ route('orders.lookup') }}" class="mbn-item {{ request()->routeIs('orders.lookup') ? 'is-active' : '' }}">
+            <i data-lucide="search" class="mbn-icon"></i>
+            <span class="mbn-label">Pesanan</span>
+        </a>
+        <a href="{{ route('buyer.help') }}" class="mbn-item {{ request()->routeIs('buyer.help') ? 'is-active' : '' }}">
+            <i data-lucide="help-circle" class="mbn-icon"></i>
+            <span class="mbn-label">Bantuan</span>
+        </a>
         <a href="{{ url('/login') }}" class="mbn-item {{ request()->is('login') ? 'is-active' : '' }}">
             <i data-lucide="user" class="mbn-icon"></i>
             <span class="mbn-label">Sign In</span>
         </a>
     @endif
 </div>
+
+@if ($user)
+<div class="offcanvas offcanvas-bottom mobile-more-offcanvas" tabindex="-1" id="mobileMoreOffcanvas" aria-labelledby="mobileMoreOffcanvasLabel">
+    <div class="mobile-more-handle" aria-hidden="true"></div>
+    <div class="offcanvas-header mobile-more-header">
+        <div class="mobile-more-user">
+            <div class="nav-avatar">{{ strtoupper(substr($user->name, 0, 1)) }}</div>
+            <div class="mobile-more-user-meta">
+                <div class="mobile-more-name" id="mobileMoreOffcanvasLabel">{{ $user->name }}</div>
+                <div class="mobile-more-email">{{ $user->email }}</div>
+            </div>
+        </div>
+        <button type="button" class="mobile-more-close" data-bs-dismiss="offcanvas" aria-label="Tutup menu">&times;</button>
+    </div>
+    <div class="offcanvas-body mobile-more-body">
+        <div class="mobile-more-list">
+            @if ($user->role === 'penyewa')
+                <a class="mobile-more-link" href="{{ url('/dashboard') }}">
+                    <i data-lucide="layout-dashboard"></i>
+                    <span>Dashboard</span>
+                </a>
+            @endif
+            @if ($user->role === 'admin')
+                <a class="mobile-more-link" href="{{ url('/admin') }}">
+                    <i data-lucide="layout-dashboard"></i>
+                    <span>Dashboard</span>
+                </a>
+            @endif
+            <a class="mobile-more-link" href="{{ url('/profile') }}">
+                <i data-lucide="user"></i>
+                <span>Profil Saya</span>
+            </a>
+            <a class="mobile-more-link" href="{{ url('/transaksi') }}">
+                <i data-lucide="shopping-bag"></i>
+                <span>Transaksi</span>
+            </a>
+            <a class="mobile-more-link" href="{{ route('tickets.verify') }}">
+                <i data-lucide="shield-check"></i>
+                <span>Cek Keaslian Tiket</span>
+            </a>
+            <a class="mobile-more-link" href="{{ route('buyer.help') }}">
+                <i data-lucide="help-circle"></i>
+                <span>Pusat Bantuan</span>
+            </a>
+            <a class="mobile-more-link" href="{{ route('organizer.partnership') }}">
+                <i data-lucide="handshake"></i>
+                <span>Jual Tiket Kamu!</span>
+            </a>
+            <a class="mobile-more-link" href="{{ url('/contact') }}">
+                <i data-lucide="phone"></i>
+                <span>Hubungi Kami</span>
+            </a>
+        </div>
+        <form action="{{ route('logout') }}" method="post" class="mobile-more-logout-form">
+            @csrf
+            <button type="submit" class="mobile-more-logout-btn">
+                <i data-lucide="log-out"></i>
+                <span>Keluar</span>
+            </button>
+        </form>
+    </div>
+</div>
+@endif
 
 <!-- SEARCH MODAL -->
 <div id="searchModal" class="search-modal" aria-hidden="true" style="display:none;">
@@ -378,8 +449,10 @@
         border-bottom: 0 !important;
         backdrop-filter: blur(14px);
     }
-    .mobile-bottom-nav.mobile-bottom-nav--auth {
-        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    .mbn-btn {
+        background: transparent;
+        border: 0;
+        cursor: pointer;
     }
     .mbn-item {
         display: flex;
@@ -428,6 +501,150 @@
 [data-theme="light"] .mobile-bottom-nav {
     background: rgba(255, 255, 255, 0.95);
     border-top-color: rgba(108, 92, 231, 0.15);
+}
+.mobile-more-offcanvas {
+    position: fixed !important;
+    top: auto !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: 82vh !important;
+    z-index: 1060 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    border-radius: 22px 22px 0 0;
+    background: var(--surface, #110e1d);
+    color: var(--text, #f0ecff);
+    border-top: 1px solid var(--border, rgba(108, 92, 231, 0.2));
+    transform: translateY(100%);
+    visibility: hidden;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.28s ease;
+    touch-action: pan-y;
+}
+.mobile-more-handle {
+    width: 40px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--border, rgba(167, 139, 250, 0.35));
+    margin: 10px auto 0;
+    flex-shrink: 0;
+}
+.mobile-more-offcanvas.showing,
+.mobile-more-offcanvas.show {
+    transform: translateY(0) !important;
+    visibility: visible !important;
+}
+.mobile-more-offcanvas.hiding {
+    transform: translateY(100%) !important;
+    visibility: hidden !important;
+}
+.offcanvas-backdrop {
+    z-index: 1050 !important;
+}
+.mobile-more-header {
+    padding: 18px 20px 14px;
+    border-bottom: 1px solid var(--border2, rgba(255, 255, 255, 0.08));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.mobile-more-user {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+.mobile-more-user-meta {
+    min-width: 0;
+}
+.mobile-more-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.mobile-more-email {
+    font-size: 12.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.mobile-more-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid var(--border2);
+    background: var(--surface2, #1a1530);
+    color: var(--text);
+    font-size: 20px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.mobile-more-body {
+    padding: 12px 16px calc(20px + env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+}
+.mobile-more-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 12px;
+}
+.mobile-more-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    transition: background-color 0.15s ease;
+}
+.mobile-more-link:hover {
+    background: var(--surface2, #1a1530);
+    color: var(--text);
+}
+.mobile-more-link svg {
+    width: 18px;
+    height: 18px;
+    color: var(--accent, #a78bfa);
+    flex-shrink: 0;
+}
+.mobile-more-logout-form {
+    margin: 0;
+    padding-top: 10px;
+    border-top: 1px solid var(--border2, rgba(255, 255, 255, 0.08));
+}
+.mobile-more-logout-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 11px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(232, 84, 122, 0.3);
+    background: rgba(232, 84, 122, 0.12);
+    color: var(--rose, #e8547a);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.mobile-more-logout-btn svg {
+    width: 17px;
+    height: 17px;
 }
 </style>
 
@@ -485,5 +702,97 @@
                 closeSearchModal();
             }
         }
+    });
+
+    document.addEventListener('DOMContentLoaded', function() {
+        const moreOffcanvas = document.getElementById('mobileMoreOffcanvas');
+        if (!moreOffcanvas) return;
+
+        const bodyEl = moreOffcanvas.querySelector('.mobile-more-body');
+        let startY = 0;
+        let currentY = 0;
+        let startTime = 0;
+        let isDragging = false;
+        let canDrag = false;
+
+        moreOffcanvas.addEventListener('touchstart', function(e) {
+            if (!moreOffcanvas.classList.contains('show') || e.touches.length !== 1) return;
+            const inBody = bodyEl && bodyEl.contains(e.target);
+            canDrag = !inBody || bodyEl.scrollTop <= 0;
+            startY = e.touches[0].clientY;
+            currentY = 0;
+            startTime = Date.now();
+            isDragging = false;
+        }, { passive: true });
+
+        moreOffcanvas.addEventListener('touchmove', function(e) {
+            if (!canDrag || e.touches.length !== 1) return;
+            const deltaY = e.touches[0].clientY - startY;
+
+            if (!isDragging) {
+                if (deltaY > 6) {
+                    isDragging = true;
+                    moreOffcanvas.style.transition = 'none';
+                } else if (deltaY < -6) {
+                    canDrag = false;
+                    return;
+                } else {
+                    return;
+                }
+            }
+
+            currentY = Math.max(0, deltaY);
+            moreOffcanvas.style.transform = 'translateY(' + currentY + 'px)';
+
+            const backdrop = document.querySelector('.offcanvas-backdrop.show');
+            if (backdrop) {
+                const ratio = Math.min(1, currentY / Math.max(1, moreOffcanvas.offsetHeight));
+                backdrop.style.transition = 'none';
+                backdrop.style.opacity = String(Math.max(0.05, 0.5 * (1 - ratio)));
+            }
+
+            if (e.cancelable) {
+                e.preventDefault();
+            }
+        }, { passive: false });
+
+        function endSwipe() {
+            if (!isDragging) {
+                canDrag = false;
+                return;
+            }
+            isDragging = false;
+            canDrag = false;
+
+            const elapsed = Math.max(1, Date.now() - startTime);
+            const velocity = currentY / elapsed;
+            const threshold = Math.min(110, moreOffcanvas.offsetHeight * 0.28);
+
+            moreOffcanvas.style.transition = '';
+            const backdrop = document.querySelector('.offcanvas-backdrop');
+            if (backdrop) {
+                backdrop.style.transition = '';
+                backdrop.style.opacity = '';
+            }
+
+            if (currentY > threshold || velocity > 0.45) {
+                moreOffcanvas.style.transform = 'translateY(100%)';
+                if (window.bootstrap && window.bootstrap.Offcanvas) {
+                    window.bootstrap.Offcanvas.getOrCreateInstance(moreOffcanvas).hide();
+                } else {
+                    moreOffcanvas.classList.remove('show');
+                }
+            } else {
+                moreOffcanvas.style.transform = '';
+            }
+            currentY = 0;
+        }
+
+        moreOffcanvas.addEventListener('touchend', endSwipe, { passive: true });
+        moreOffcanvas.addEventListener('touchcancel', endSwipe, { passive: true });
+        moreOffcanvas.addEventListener('hidden.bs.offcanvas', function() {
+            moreOffcanvas.style.transform = '';
+            moreOffcanvas.style.transition = '';
+        });
     });
 </script>
