@@ -568,7 +568,7 @@
                         <div class="card-icon" style="background:rgba(108,92,231,0.12);">💳</div>
                         <div class="card-title">Metode Pembayaran</div>
                     </div>
-                    <div class="card-body" style="padding-top:0;">
+                    <div class="card-body">
                         @if ($hasActivePaymentLink)
                             <div style="margin:0 0 14px;font-size:12px;color:var(--muted);line-height:1.5;">
                                 Transaksi belum dibayar. Anda masih dapat mengganti metode pembayaran selama masa pembayaran belum berakhir.
