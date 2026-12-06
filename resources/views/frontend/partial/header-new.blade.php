@@ -143,8 +143,7 @@
 
 </header>
 
-@unless (request()->is('ticket/*'))
-<div class="mobile-bottom-nav" role="navigation" aria-label="Navigasi Mobile">
+<div class="mobile-bottom-nav {{ $user ? 'mobile-bottom-nav--auth' : '' }}" role="navigation" aria-label="Navigasi Mobile">
     <a href="{{ url('/') }}" class="mbn-item {{ request()->is('/') ? 'is-active' : '' }}">
         <i data-lucide="home" class="mbn-icon"></i>
         <span class="mbn-label">Beranda</span>
@@ -166,6 +165,10 @@
             <i data-lucide="ticket" class="mbn-icon"></i>
             <span class="mbn-label">Tiket Saya</span>
         </a>
+        <a href="{{ url('/profile') }}" class="mbn-item {{ request()->is('profile*') ? 'is-active' : '' }}">
+            <i data-lucide="user" class="mbn-icon"></i>
+            <span class="mbn-label">Profil</span>
+        </a>
     @else
         <a href="{{ url('/login') }}" class="mbn-item {{ request()->is('login') ? 'is-active' : '' }}">
             <i data-lucide="user" class="mbn-icon"></i>
@@ -173,7 +176,6 @@
         </a>
     @endif
 </div>
-@endunless
 
 <!-- SEARCH MODAL -->
 <div id="searchModal" class="search-modal" aria-hidden="true" style="display:none;">
@@ -328,11 +330,9 @@
     display: none;
 }
 @media (max-width: 960px) {
-    @unless (request()->is('ticket/*'))
     body {
         padding-bottom: 72px;
     }
-    @endunless
     header {
         padding: 0 14px !important;
         gap: 10px !important;
@@ -377,6 +377,9 @@
         border-top: 1px solid var(--border, rgba(108, 92, 231, 0.2)) !important;
         border-bottom: 0 !important;
         backdrop-filter: blur(14px);
+    }
+    .mobile-bottom-nav.mobile-bottom-nav--auth {
+        grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
     }
     .mbn-item {
         display: flex;
