@@ -259,39 +259,48 @@
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div class="col-span-full">
-                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Nama Lengkap</label>
+                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Nama Lengkap</label>
                     <x-admin.input wire:model="name" placeholder="Masukkan nama lengkap..." required />
-                    @error('name') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                    @error('name') <span class="mt-1 block text-xs text-rose-500">{{ $message }}</span> @enderror
                 </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Email</label>
+
+                <div class="col-span-full">
+                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Email</label>
                     <x-admin.input type="email" wire:model="email" placeholder="contoh@mail.com" required />
-                    @error('email') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                    @error('email') <span class="mt-1 block text-xs text-rose-500">{{ $message }}</span> @enderror
                 </div>
-                <div>
-                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Nomor HP</label>
+
+                <div class="{{ in_array($activeTab, ['cashes', 'guest'], true) ? 'col-span-full' : '' }}">
+                    <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Nomor HP</label>
                     <x-admin.input wire:model="nomor" placeholder="0812..." />
-                    @error('nomor') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                    @error('nomor') <span class="mt-1 block text-xs text-rose-500">{{ $message }}</span> @enderror
                 </div>
-                @if($activeTab !== 'cashes')
+
+                @if(! in_array($activeTab, ['cashes', 'guest'], true))
                     <div>
-                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Role Hak Akses</label>
-                        <select wire:model="role" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 transition-all">
+                        <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1.5">Role Hak Akses</label>
+                        <select wire:model="role" class="w-full pl-4 pr-9 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 transition-all">
                             <option value="user">User (Pembeli)</option>
                             <option value="penyewa">Penyewa (Organizer)</option>
                             <option value="admin">Administrator</option>
                         </select>
-                        @error('role') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                        @error('role') <span class="mt-1 block text-xs text-rose-500">{{ $message }}</span> @enderror
                     </div>
-                    <div>
-                        <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Password {{ $editingId ? '(Kosongkan jika tidak diubah)' : '' }}</label>
+
+                    <div class="col-span-full">
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <label class="block text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Password</label>
+                            @if($editingId)
+                                <span class="text-[11px] font-medium text-slate-400">Kosongkan jika tidak diubah</span>
+                            @endif
+                        </div>
                         <x-admin.input type="password" wire:model="password" placeholder="Min. 6 karakter" />
-                        @error('password') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                        @error('password') <span class="mt-1 block text-xs text-rose-500">{{ $message }}</span> @enderror
                     </div>
                 @endif
             </div>
-            
-            <div class="flex justify-end gap-3 mt-6">
+
+            <div class="flex items-center justify-end gap-3 pt-4 mt-6 border-t border-slate-100 dark:border-slate-700">
                 <x-admin.button type="button" x-on:click="show = false" variant="ghost"
                     wire:loading.attr="disabled" wire:target="save"
                     class="disabled:pointer-events-none disabled:opacity-60">Batal</x-admin.button>
