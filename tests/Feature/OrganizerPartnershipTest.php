@@ -62,7 +62,7 @@ class OrganizerPartnershipTest extends TestCase
             ->assertOk()
             ->assertSee('Formulir Pengajuan Kerja Sama Event');
 
-        $this->post('/jual-tiket', [
+        $this->followingRedirects()->post('/jual-tiket', [
             'organizer_name' => 'Medan Live Fest',
             'pic_name' => 'Andi Pratama',
             'email' => 'Andi@MedanLive.id',
@@ -74,8 +74,10 @@ class OrganizerPartnershipTest extends TestCase
             'estimated_tickets' => 2500,
             'notes' => 'Instagram @medansound',
             'status' => 'approved', // spoofed status must be ignored
-        ])->assertRedirect('/jual-tiket')
-            ->assertSessionHas('partnership_success');
+        ])->assertOk()
+            ->assertSee('id="partnershipSuccessModal"', false)
+            ->assertSee('Pengajuan Berhasil Dikirim!')
+            ->assertSee('Pengajuan kerja sama Anda berhasil dikirim!');
 
         $app = OrganizerApplication::first();
         $this->assertNotNull($app);

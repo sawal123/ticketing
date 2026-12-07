@@ -172,7 +172,7 @@
                 <i data-lucide="calendar-x" class="w-16 h-16 text-slate-300 mx-auto mb-4"></i>
                 <h3 class="text-lg font-bold text-slate-700 dark:text-slate-300 mb-1">Belum ada event</h3>
                 <p class="text-slate-500 text-sm">Tambahkan event baru untuk mulai menjual tiket.</p>
-                <a href="{{ url('/dashboard/event/addEvent') }}">
+                <a href="{{ route('dashboard.event.create') }}" wire:navigate>
                     <x-admin.button variant="primary" icon="plus" class="mt-4 mx-auto">
                         Buat Event Baru
                     </x-admin.button>

@@ -161,7 +161,7 @@
 
                         <div>
                             <label class="block text-[11px] font-black text-slate-400 uppercase tracking-[0.1em] mb-2">Jabatan Penanggung Jawab</label>
-                            <x-admin.input wire:model="responsible_position" placeholder="Contoh: Project Manager" required />
+                            <x-admin.input wire:model="responsible_position" placeholder="Contoh: Project Manager" :required="$mou_tier !== \App\Models\Event::MOU_TIER_LITE" />
                             @error('responsible_position') <span class="text-rose-500 text-xs mt-1">{{ $message }}</span> @enderror
                         </div>
 
@@ -179,7 +179,7 @@
 
                         <div class="md:col-span-2">
                             <label class="block text-[11px] font-black text-slate-400 uppercase tracking-[0.1em] mb-2">Alamat Penyelenggara</label>
-                            <x-admin.input wire:model="address" placeholder="Alamat lengkap penyelenggara" required />
+                            <x-admin.input wire:model="address" placeholder="Alamat lengkap penyelenggara" :required="$mou_tier !== \App\Models\Event::MOU_TIER_LITE" />
                             @error('address') <span class="text-rose-500 text-xs mt-1">{{ $message }}</span> @enderror
                         </div>
                     </div>
@@ -265,6 +265,7 @@
                     </div>
                 </section>
 
+                @if ($mou_tier !== \App\Models\Event::MOU_TIER_LITE)
                 <section data-tour="event-documents" class="space-y-6 border-t border-slate-100 dark:border-slate-700 pt-8">
                     <div>
                         <h2 class="text-lg font-black text-slate-800 dark:text-white">Dokumen Penyelenggara</h2>
@@ -320,6 +321,7 @@
                         </div>
                     </div>
                 </section>
+                @endif
 
                 <section data-tour="event-location" class="space-y-6 border-t border-slate-100 dark:border-slate-700 pt-8">
                     <div>
