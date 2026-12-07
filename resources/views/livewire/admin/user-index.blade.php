@@ -80,6 +80,22 @@
                 Cashes
             </span>
         </button>
+        <button
+            type="button"
+            wire:click="setTab('guest')"
+            wire:loading.attr="disabled"
+            wire:target="setTab('guest')"
+            class="px-4 py-2 rounded-lg text-sm font-semibold transition-all disabled:pointer-events-none disabled:opacity-60 {{ $activeTab === 'guest' ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300' }}"
+        >
+            <span wire:loading.remove wire:target="setTab('guest')">Guest</span>
+            <span wire:loading.flex wire:target="setTab('guest')" class="items-center gap-2">
+                <svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4z"></path>
+                </svg>
+                Guest
+            </span>
+        </button>
     </div>
 
     <!-- Alert Message -->
@@ -111,7 +127,7 @@
         </x-admin.card>
 
         <!-- Table -->
-        <div wire:loading.class="opacity-60 pointer-events-none" wire:target="setTab('user'),setTab('admin'),setTab('penyewa'),setTab('cashes')" class="transition-opacity">
+        <div wire:loading.class="opacity-60 pointer-events-none" wire:target="setTab('user'),setTab('admin'),setTab('penyewa'),setTab('cashes'),setTab('guest')" class="transition-opacity">
             <x-admin.table title="Daftar Pengguna ({{ ucfirst($activeTab) }})" :headers="['User', 'Kontak', 'Role', 'Bergabung', 'Aksi']" :count="$users->total()">
                 @forelse($users as $user)
                     <tr class="table-row-hover transition-colors">
@@ -133,7 +149,7 @@
                         </td>
                         <td class="px-5 py-4">
                             @php
-                                $roleName = $activeTab === 'cashes' ? 'Guest' : $user->role;
+                                $roleName = in_array($activeTab, ['cashes', 'guest'], true) ? 'Guest' : $user->role;
                                 $roleColor = match($roleName) {
                                     'admin' => 'bg-rose-50 text-rose-600 border-rose-200 dark:bg-rose-900/30 dark:text-rose-400 dark:border-rose-800',
                                     'penyewa' => 'bg-amber-50 text-amber-600 border-amber-200 dark:bg-amber-900/30 dark:text-amber-400 dark:border-amber-800',
@@ -194,16 +210,18 @@
                                         <path class="opacity-90" fill="currentColor" d="M4 12a8 8 0 0 1 8-8v4a4 4 0 0 0-4 4H4z"></path>
                                     </svg>
                                 </x-admin.button>
-                                <x-admin.button
-                                    type="button"
-                                    x-on:click="$dispatch('open-modal', { name: 'delete-user-modal' })"
-                                    wire:click="confirmDelete({{ $user->id }})"
-                                    variant="ghost"
-                                    size="sm"
-                                    icon="trash-2"
-                                    class="text-rose-600"
-                                    title="Hapus"
-                                />
+                                @if($activeTab !== 'guest')
+                                    <x-admin.button
+                                        type="button"
+                                        x-on:click="$dispatch('open-modal', { name: 'delete-user-modal' })"
+                                        wire:click="confirmDelete({{ $user->id }})"
+                                        variant="ghost"
+                                        size="sm"
+                                        icon="trash-2"
+                                        class="text-rose-600"
+                                        title="Hapus"
+                                    />
+                                @endif
                             </div>
                         </td>
                     </tr>

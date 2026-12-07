@@ -16,6 +16,7 @@ use App\Services\Tickets\GateTokenService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 
 class landingController extends Controller
@@ -144,13 +145,52 @@ class landingController extends Controller
         ]);
     }
 
+    private function applyUserAndGuestEmailScope($query, $user)
+    {
+        $normalizedEmail = strtolower(trim((string) ($user->email ?? '')));
+        $hasGuestColumn = Schema::hasColumn('carts', 'is_guest');
+        $hasRecipientEmail = Schema::hasColumn('carts', 'ticket_recipient_email');
+        $hasCashesTable = Schema::hasTable('cashes');
+
+        return $query->where(function ($outer) use ($user, $normalizedEmail, $hasGuestColumn, $hasRecipientEmail, $hasCashesTable) {
+            $outer->where('user_uid', $user->uid);
+
+            if ($normalizedEmail !== '' && ($hasRecipientEmail || $hasCashesTable)) {
+                $outer->orWhere(function ($guestQuery) use ($normalizedEmail, $hasGuestColumn, $hasRecipientEmail, $hasCashesTable) {
+                    $guestQuery->where(function ($g) use ($hasGuestColumn) {
+                        $g->whereNull('user_uid')
+                            ->orWhere('user_uid', '');
+                        if ($hasGuestColumn) {
+                            $g->orWhere('is_guest', true);
+                        }
+                    })->where(function ($emailQuery) use ($normalizedEmail, $hasRecipientEmail, $hasCashesTable) {
+                        $hasEmailCondition = false;
+                        if ($hasRecipientEmail) {
+                            $emailQuery->whereRaw('LOWER(TRIM(ticket_recipient_email)) = ?', [$normalizedEmail]);
+                            $hasEmailCondition = true;
+                        }
+                        if ($hasCashesTable) {
+                            $method = $hasEmailCondition ? 'orWhereHas' : 'whereHas';
+                            $emailQuery->{$method}('cashBuyer', function ($cashQuery) use ($normalizedEmail) {
+                                $cashQuery->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail]);
+                            });
+                        }
+                    });
+                });
+            }
+        });
+    }
+
     public function listTransaksi()
     {
         $user = Auth::user();
+        $relations = Schema::hasTable('cashes') ? ['event', 'hargaCarts', 'cashBuyer'] : ['event', 'hargaCarts'];
 
-        // Mengambil transaksi user dengan memanfaatkan relasi dan collection
-        $transaksi = Cart::with(['event', 'hargaCarts'])
-            ->where('user_uid', $user->uid)
+        // Mengambil transaksi akun dan transaksi guest dengan email yang sama
+        $transaksi = $this->applyUserAndGuestEmailScope(
+            Cart::with($relations),
+            $user
+        )
             ->orderBy('created_at', 'desc')
             ->get()
             ->map(function ($cart) {
@@ -276,9 +316,12 @@ class landingController extends Controller
     {
         $user = Auth::user();
         $gateTokens = app(GateTokenService::class);
+        $relations = Schema::hasTable('cashes') ? ['event', 'hargaCarts', 'cashBuyer'] : ['event', 'hargaCarts'];
 
-        $tickets = Cart::with(['event', 'hargaCarts'])
-            ->where('user_uid', $user->uid)
+        $tickets = $this->applyUserAndGuestEmailScope(
+            Cart::with($relations),
+            $user
+        )
             ->where('status', Cart::STATUS_SUCCESS)
             ->orderByDesc('created_at')
             ->get()

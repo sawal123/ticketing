@@ -4,6 +4,9 @@ namespace App\Livewire\Admin;
 
 use App\Models\Cart;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -19,6 +22,8 @@ class TransaksiIndex extends Component
 
     public $paymentType = 'all'; // all, cash, non-cash
 
+    public $buyerType = 'all'; // all, member, guest
+
     public $eventUid = '';
 
     public $selectedTrx = null;
@@ -32,6 +37,7 @@ class TransaksiIndex extends Component
         'status' => ['except' => 'all'],
         'date' => ['except' => ''],
         'paymentType' => ['except' => 'all'],
+        'buyerType' => ['except' => 'all'],
         'eventUid' => ['except' => ''],
     ];
 
@@ -55,6 +61,11 @@ class TransaksiIndex extends Component
         return ['all', 'cash', 'non-cash'];
     }
 
+    private function allowedBuyerTypes(): array
+    {
+        return ['all', 'member', 'guest'];
+    }
+
     private function sanitizeFilters(): void
     {
         $this->search = mb_substr(trim((string) $this->search), 0, 100);
@@ -66,6 +77,10 @@ class TransaksiIndex extends Component
 
         if (! in_array($this->paymentType, $this->allowedPaymentTypes(), true)) {
             $this->paymentType = 'all';
+        }
+
+        if (! in_array($this->buyerType, $this->allowedBuyerTypes(), true)) {
+            $this->buyerType = 'all';
         }
 
         $this->date = trim((string) $this->date);
@@ -104,12 +119,18 @@ class TransaksiIndex extends Component
         $this->resetPage();
     }
 
+    public function updatingBuyerType()
+    {
+        $this->resetPage();
+    }
+
     public function resetFilters()
     {
         $this->search = '';
         $this->status = 'SUCCESS';
         $this->date = '';
         $this->paymentType = 'all';
+        $this->buyerType = 'all';
         $this->resetPage();
     }
 
@@ -127,12 +148,49 @@ class TransaksiIndex extends Component
         $this->discount = $this->selectedTrx->hargaCarts->sum(fn ($item) => (int) ($item->disc ?? 0));
     }
 
+    public function updateBuyerEmail(int $cartId, string $email): array
+    {
+        abort_unless(auth()->user()?->role === 'admin', 403);
+
+        $validated = Validator::make(
+            ['email' => trim($email)],
+            ['email' => ['required', 'email', 'max:255']]
+        )->validate();
+
+        $cleanEmail = $validated['email'];
+        $cart = Cart::with('cashBuyer')->findOrFail($cartId);
+        $isCash = strtolower((string) $cart->payment_type) === 'cash';
+        $isGuest = $cart->isGuest();
+
+        if (! $isGuest && ! $isCash) {
+            throw ValidationException::withMessages([
+                'email' => 'Email hanya dapat diubah untuk transaksi Guest tanpa login atau Cash.',
+            ]);
+        }
+
+        if ($isCash && $cart->cashBuyer) {
+            $cart->cashBuyer->update(['email' => $cleanEmail]);
+        }
+
+        if (Schema::hasColumn('carts', 'ticket_recipient_email')) {
+            $cart->ticket_recipient_email = $cleanEmail;
+            $cart->save();
+        }
+
+        session()->flash('message', 'Email transaksi berhasil diperbarui.');
+
+        return [
+            'ok' => true,
+            'email' => $cleanEmail,
+        ];
+    }
+
     public function render()
     {
         $this->sanitizeFilters();
 
         $transactions = Cart::query()
-            ->with(['users', 'event', 'hargaCarts'])
+            ->with(['users', 'cashBuyer', 'event', 'hargaCarts'])
             // Status Filter
             ->when($this->status !== 'all', function ($query) {
                 $query->where('status', $this->status);
@@ -152,12 +210,34 @@ class TransaksiIndex extends Component
             ->when($this->paymentType === 'non-cash', function ($query) {
                 $query->where('payment_type', '!=', 'cash');
             })
+            // Buyer Type Filter
+            ->when($this->buyerType === 'guest', function ($query) {
+                $query->where(function ($q) {
+                    $q->whereNull('user_uid')
+                        ->orWhere('user_uid', '')
+                        ->orWhere('is_guest', true);
+                });
+            })
+            ->when($this->buyerType === 'member', function ($query) {
+                $query->whereNotNull('user_uid')
+                    ->where('user_uid', '!=', '')
+                    ->where(function ($q) {
+                        $q->where('is_guest', false)
+                            ->orWhereNull('is_guest');
+                    });
+            })
             // Search (Invoice, Email, Name)
             ->when($this->search, function ($query) {
                 $query->where(function ($q) {
                     $q->where('invoice', 'like', '%'.$this->search.'%')
+                        ->orWhere('ticket_recipient_email', 'like', '%'.$this->search.'%')
+                        ->orWhere('ticket_holder_name', 'like', '%'.$this->search.'%')
                         ->orWhereHas('users', function ($u) {
                             $u->where('name', 'like', '%'.$this->search.'%')
+                                ->orWhere('email', 'like', '%'.$this->search.'%');
+                        })
+                        ->orWhereHas('cashBuyer', function ($c) {
+                            $c->where('name', 'like', '%'.$this->search.'%')
                                 ->orWhere('email', 'like', '%'.$this->search.'%');
                         });
                 });
