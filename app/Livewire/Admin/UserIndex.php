@@ -2,34 +2,47 @@
 
 namespace App\Livewire\Admin;
 
-use Livewire\Component;
-
-use App\Models\User;
+use App\Models\ActivityLog;
+use App\Models\Cart;
 use App\Models\Cash;
 use App\Models\Event;
-use Livewire\WithPagination;
-use Illuminate\Support\Str;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Livewire\Component;
+use Livewire\WithPagination;
 
 class UserIndex extends Component
 {
     use WithPagination;
 
     public $search = '';
+
     public $activeTab = 'user';
+
     public $editingId = null;
+
     public $deletingId = null;
+
     public $isModalOpen = false;
 
     // Form fields
     public $name;
+
     public $email;
+
     public $nomor;
+
     public $role = 'user';
+
     public $password;
 
     // History properties
     public $historyItems = [];
+
     public $historyUser = null;
 
     protected $queryString = ['search', 'activeTab'];
@@ -56,7 +69,7 @@ class UserIndex extends Component
         $this->name = '';
         $this->email = '';
         $this->nomor = '';
-        $this->role = $this->activeTab === 'cashes' ? 'user' : $this->activeTab;
+        $this->role = in_array($this->activeTab, ['cashes', 'guest'], true) ? 'user' : $this->activeTab;
         $this->password = '';
         $this->editingId = null;
         $this->resetValidation();
@@ -70,15 +83,23 @@ class UserIndex extends Component
         if ($this->activeTab === 'cashes') {
             $user = Cash::findOrFail($id);
             $this->role = 'user'; // Cash record doesn't have role
+            $this->name = $user->name;
+            $this->email = $user->email;
+            $this->nomor = $user->nomor;
+        } elseif ($this->activeTab === 'guest') {
+            $cart = $this->nonCashGuestCartQuery()->findOrFail($id);
+            $this->role = 'user';
+            $this->name = $cart->ticket_holder_name ?? '';
+            $this->email = $cart->ticket_recipient_email ?? '';
+            $this->nomor = $cart->ticket_holder_phone ?? '';
         } else {
             $user = User::findOrFail($id);
             $this->role = $user->role;
+            $this->name = $user->name;
+            $this->email = $user->email;
+            $this->nomor = $user->nomor;
         }
 
-        $this->name = $user->name;
-        $this->email = $user->email;
-        $this->nomor = $user->nomor;
-        
         $this->dispatch('open-modal', name: 'user-modal');
     }
 
@@ -90,11 +111,11 @@ class UserIndex extends Component
             'nomor' => 'nullable|string|max:20',
         ];
 
-        if ($this->activeTab !== 'cashes') {
+        if (! in_array($this->activeTab, ['cashes', 'guest'], true)) {
             $rules['role'] = 'required|in:user,admin,penyewa';
-            $rules['email'] .= '|unique:users,email,' . $this->editingId . ',id';
-            
-            if (!$this->editingId) {
+            $rules['email'] .= '|unique:users,email,'.$this->editingId.',id';
+
+            if (! $this->editingId) {
                 $rules['password'] = 'required|min:6';
             } else {
                 $rules['password'] = 'nullable|min:6';
@@ -115,6 +136,22 @@ class UserIndex extends Component
             } else {
                 $data['uid'] = (string) Str::uuid();
                 Cash::create($data);
+            }
+        } elseif ($this->activeTab === 'guest' && $this->editingId) {
+            $cart = $this->nonCashGuestCartQuery()->findOrFail($this->editingId);
+            $oldEmail = $cart->ticket_recipient_email;
+            $updateData = [
+                'ticket_holder_name' => $this->name,
+                'ticket_recipient_email' => $this->email,
+                'ticket_holder_phone' => $this->nomor,
+            ];
+
+            if (filled($oldEmail)) {
+                $this->nonCashGuestCartQuery()
+                    ->where('ticket_recipient_email', $oldEmail)
+                    ->update($updateData);
+            } else {
+                $cart->update($updateData);
             }
         } else {
             $data = [
@@ -144,11 +181,11 @@ class UserIndex extends Component
                 $user->update($data);
 
                 if ($oldRole !== $this->role) {
-                    \App\Models\ActivityLog::safeCreate([
+                    ActivityLog::safeCreate([
                         'user_uid' => auth()->user()->uid,
                         'activity' => 'Privilege Escalation',
                         'login_status' => 'Success',
-                        'description' => "Admin " . auth()->user()->name . " changed role of {$user->name} from {$oldRole} to {$this->role}",
+                        'description' => 'Admin '.auth()->user()->name." changed role of {$user->name} from {$oldRole} to {$this->role}",
                         'impact_level' => 'Berisiko Tinggi',
                         'ip_address' => request()->ip(),
                         'location' => $this->getLocation(request()->ip()),
@@ -181,10 +218,10 @@ class UserIndex extends Component
         if ($this->activeTab === 'cashes') {
             $cash = Cash::findOrFail($id);
             $this->historyUser = $cash;
-            
+
             // For Cash, we link via Cart UID matching Cash UID
             // But user wants "all history for this email"
-            $this->historyItems = \App\Models\Cart::query()
+            $this->historyItems = Cart::query()
                 ->select(['id', 'uid', 'user_uid', 'event_uid', 'invoice', 'status', 'konfirmasi', 'scanned_at', 'created_at'])
                 ->with([
                     'event:id,uid,event',
@@ -196,8 +233,8 @@ class UserIndex extends Component
         } else {
             $user = User::findOrFail($id);
             $this->historyUser = $user;
-            
-            $this->historyItems = \App\Models\Cart::query()
+
+            $this->historyItems = Cart::query()
                 ->select(['id', 'uid', 'user_uid', 'event_uid', 'invoice', 'status', 'konfirmasi', 'scanned_at', 'created_at'])
                 ->with([
                     'event:id,uid,event',
@@ -241,15 +278,34 @@ class UserIndex extends Component
 
     protected function getLocation($ip)
     {
-        if ($ip === '127.0.0.1' || $ip === '::1') return 'Localhost';
+        if ($ip === '127.0.0.1' || $ip === '::1') {
+            return 'Localhost';
+        }
         try {
-            $response = \Illuminate\Support\Facades\Http::get("http://ip-api.com/json/{$ip}?fields=city,country");
+            $response = Http::get("http://ip-api.com/json/{$ip}?fields=city,country");
             if ($response->successful()) {
                 $data = $response->json();
-                return ($data['city'] ?? 'Unknown') . ', ' . ($data['country'] ?? 'Unknown');
+
+                return ($data['city'] ?? 'Unknown').', '.($data['country'] ?? 'Unknown');
             }
-        } catch (\Exception $e) {}
+        } catch (\Exception $e) {
+        }
+
         return 'Unknown';
+    }
+
+    private function nonCashGuestCartQuery()
+    {
+        return Cart::query()
+            ->where(function ($q) {
+                $q->whereNull('user_uid')
+                    ->orWhere('user_uid', '')
+                    ->orWhere('is_guest', true);
+            })
+            ->where(function ($q) {
+                $q->whereNull('payment_type')
+                    ->orWhereRaw('LOWER(payment_type) != ?', ['cash']);
+            });
     }
 
     public function render()
@@ -258,16 +314,42 @@ class UserIndex extends Component
             // Group by email, take the latest record for each email
             $latestIds = Cash::selectRaw('MAX(id) as id')->groupBy('email')->pluck('id');
             $query = Cash::whereIn('id', $latestIds);
+        } elseif ($this->activeTab === 'guest') {
+            $latestIds = $this->nonCashGuestCartQuery()
+                ->whereNotNull('ticket_recipient_email')
+                ->where('ticket_recipient_email', '!=', '')
+                ->selectRaw('MAX(id) as id')
+                ->groupBy('ticket_recipient_email')
+                ->pluck('id');
+
+            $query = Cart::query()
+                ->select([
+                    'id',
+                    'uid',
+                    DB::raw("COALESCE(NULLIF(ticket_holder_name, ''), 'Guest') as name"),
+                    'ticket_recipient_email as email',
+                    'ticket_holder_phone as nomor',
+                    'created_at',
+                ])
+                ->whereIn('id', $latestIds);
         } else {
             $query = User::where('role', $this->activeTab);
         }
 
         if ($this->search) {
-            $query->where(function($q) {
-                $q->where('name', 'like', '%' . $this->search . '%')
-                  ->orWhere('email', 'like', '%' . $this->search . '%')
-                  ->orWhere('nomor', 'like', '%' . $this->search . '%');
-            });
+            if ($this->activeTab === 'guest') {
+                $query->where(function ($q) {
+                    $q->where('ticket_holder_name', 'like', '%'.$this->search.'%')
+                        ->orWhere('ticket_recipient_email', 'like', '%'.$this->search.'%')
+                        ->orWhere('ticket_holder_phone', 'like', '%'.$this->search.'%');
+                });
+            } else {
+                $query->where(function ($q) {
+                    $q->where('name', 'like', '%'.$this->search.'%')
+                        ->orWhere('email', 'like', '%'.$this->search.'%')
+                        ->orWhere('nomor', 'like', '%'.$this->search.'%');
+                });
+            }
         }
 
         $users = $query->latest()->paginate(10);
@@ -285,12 +367,12 @@ class UserIndex extends Component
             return [];
         }
 
-        if (\Illuminate\Support\Facades\DB::getDriverName() === 'sqlite'
-            && ! \Illuminate\Support\Facades\Schema::hasTable('carts')) {
+        if (DB::getDriverName() === 'sqlite'
+            && ! Schema::hasTable('carts')) {
             return [];
         }
 
-        $formatCart = static function (\App\Models\Cart $cart): array {
+        $formatCart = static function (Cart $cart): array {
             $isVerified = filled($cart->scanned_at) || (string) $cart->konfirmasi === '1';
 
             return [
@@ -320,7 +402,7 @@ class UserIndex extends Component
 
             $cartsByUid = $allUids->isEmpty()
                 ? collect()
-                : \App\Models\Cart::query()
+                : Cart::query()
                     ->select(['id', 'uid', 'user_uid', 'event_uid', 'invoice', 'status', 'konfirmasi', 'scanned_at', 'created_at'])
                     ->with([
                         'event:id,uid,event',
@@ -351,10 +433,42 @@ class UserIndex extends Component
             return $histories;
         }
 
+        if ($this->activeTab === 'guest') {
+            $emails = $pageItems->pluck('email')->filter()->unique()->values();
+            $cartsByEmail = $emails->isEmpty()
+                ? collect()
+                : $this->nonCashGuestCartQuery()
+                    ->select(['id', 'uid', 'user_uid', 'event_uid', 'invoice', 'status', 'konfirmasi', 'scanned_at', 'ticket_recipient_email', 'created_at'])
+                    ->with([
+                        'event:id,uid,event',
+                        'hargaCarts:id,uid,kategori_harga,quantity,harga_ticket',
+                    ])
+                    ->whereIn('ticket_recipient_email', $emails)
+                    ->latest('created_at')
+                    ->get()
+                    ->groupBy('ticket_recipient_email');
+
+            foreach ($pageItems as $guestUser) {
+                $items = ($cartsByEmail->get($guestUser->email) ?? collect())
+                    ->take(20)
+                    ->map($formatCart)
+                    ->values()
+                    ->all();
+
+                $histories[$guestUser->id] = [
+                    'name' => $guestUser->name,
+                    'email' => $guestUser->email,
+                    'items' => $items,
+                ];
+            }
+
+            return $histories;
+        }
+
         $userUids = $pageItems->pluck('uid')->filter()->unique()->values();
         $cartsByUserUid = $userUids->isEmpty()
             ? collect()
-            : \App\Models\Cart::query()
+            : Cart::query()
                 ->select(['id', 'uid', 'user_uid', 'event_uid', 'invoice', 'status', 'konfirmasi', 'scanned_at', 'created_at'])
                 ->with([
                     'event:id,uid,event',

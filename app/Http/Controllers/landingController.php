@@ -144,13 +144,39 @@ class landingController extends Controller
         ]);
     }
 
+    private function applyUserAndGuestEmailScope($query, $user)
+    {
+        $normalizedEmail = strtolower(trim((string) ($user->email ?? '')));
+
+        return $query->where(function ($outer) use ($user, $normalizedEmail) {
+            $outer->where('user_uid', $user->uid);
+
+            if ($normalizedEmail !== '') {
+                $outer->orWhere(function ($guestQuery) use ($normalizedEmail) {
+                    $guestQuery->where(function ($g) {
+                        $g->whereNull('user_uid')
+                            ->orWhere('user_uid', '')
+                            ->orWhere('is_guest', true);
+                    })->where(function ($emailQuery) use ($normalizedEmail) {
+                        $emailQuery->whereRaw('LOWER(TRIM(ticket_recipient_email)) = ?', [$normalizedEmail])
+                            ->orWhereHas('cashBuyer', function ($cashQuery) use ($normalizedEmail) {
+                                $cashQuery->whereRaw('LOWER(TRIM(email)) = ?', [$normalizedEmail]);
+                            });
+                    });
+                });
+            }
+        });
+    }
+
     public function listTransaksi()
     {
         $user = Auth::user();
 
-        // Mengambil transaksi user dengan memanfaatkan relasi dan collection
-        $transaksi = Cart::with(['event', 'hargaCarts'])
-            ->where('user_uid', $user->uid)
+        // Mengambil transaksi akun dan transaksi guest dengan email yang sama
+        $transaksi = $this->applyUserAndGuestEmailScope(
+            Cart::with(['event', 'hargaCarts', 'cashBuyer']),
+            $user
+        )
             ->orderBy('created_at', 'desc')
             ->get()
             ->map(function ($cart) {
@@ -277,8 +303,10 @@ class landingController extends Controller
         $user = Auth::user();
         $gateTokens = app(GateTokenService::class);
 
-        $tickets = Cart::with(['event', 'hargaCarts'])
-            ->where('user_uid', $user->uid)
+        $tickets = $this->applyUserAndGuestEmailScope(
+            Cart::with(['event', 'hargaCarts', 'cashBuyer']),
+            $user
+        )
             ->where('status', Cart::STATUS_SUCCESS)
             ->orderByDesc('created_at')
             ->get()

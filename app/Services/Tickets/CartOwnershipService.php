@@ -132,9 +132,18 @@ class CartOwnershipService
         if ($cart->isGuest()) {
             $tokenHash = $this->guestTokenHashForCart($request, $cart->uid);
 
-            return $tokenHash !== null
+            if ($tokenHash !== null
                 && filled($cart->guest_token_hash)
-                && hash_equals((string) $cart->guest_token_hash, $tokenHash);
+                && hash_equals((string) $cart->guest_token_hash, $tokenHash)) {
+                return true;
+            }
+
+            if (Auth::check()) {
+                $userEmail = strtolower(trim((string) (Auth::user()->email ?? '')));
+                $buyerEmail = strtolower(trim((string) ($cart->buyerEmail() ?? '')));
+
+                return $userEmail !== '' && $buyerEmail !== '' && hash_equals($userEmail, $buyerEmail);
+            }
         }
 
         return false;

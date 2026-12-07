@@ -49,21 +49,14 @@
                             <div class="tx-top">
                                 <span class="tx-event-name">{{ $item->event_name ?? 'Event Tidak Diketahui' }}</span>
 
-                                {{-- @php
-                                    $status = strtolower($item->status);
-
-                                    $statusLabel = match ($status) {
-                                        'paid' => 'Lunas',
-                                        'unpaid' => 'Belum Bayar',
-                                        'pending' => 'Pending',
-                                        'cancelled' => 'Dibatalkan',
-                                        default => ucfirst($status),
-                                    };
-                                @endphp --}}
-                                <span class="tx-status 
-                {{ strtolower($item->status) }}">
-                                    {{ ucfirst(strtolower($item->status)) }}
-                                </span>
+                                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                                    @if ($item->isGuest())
+                                        <span style="display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.3);" title="Transaksi dibuat tanpa login (Guest)">GUEST</span>
+                                    @endif
+                                    <span class="tx-status {{ strtolower($item->status) }}">
+                                        {{ ucfirst(strtolower($item->status)) }}
+                                    </span>
+                                </div>
                             </div>
 
                             <div class="tx-meta">

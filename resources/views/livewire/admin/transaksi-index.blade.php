@@ -11,7 +11,7 @@
 
     <!-- Filters Section -->
     <x-admin.card padding="p-4" class="mb-6">
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
             <!-- Search -->
             <div class="md:col-span-1">
                 <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Cari Transaksi</label>
@@ -49,6 +49,16 @@
                     <option value="non-cash">Online (Non-Cash)</option>
                 </select>
             </div>
+
+            <!-- Buyer Type -->
+            <div>
+                <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">Tipe Pembeli</label>
+                <select wire:model.live="buyerType" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 transition-all">
+                    <option value="all">Semua Pembeli</option>
+                    <option value="member">Member (Login)</option>
+                    <option value="guest">Guest (Tanpa Login)</option>
+                </select>
+            </div>
         </div>
     </x-admin.card>
 
@@ -65,7 +75,14 @@
                             {{ substr($trx->buyerName(), 0, 1) }}
                         </div>
                         <div class="flex flex-col">
-                            <span class="font-bold text-slate-800 dark:text-white">{{ $trx->buyerName() }}</span>
+                            <div class="flex items-center gap-1.5">
+                                <span class="font-bold text-slate-800 dark:text-white">{{ $trx->buyerName() }}</span>
+                                @if ($trx->isGuest())
+                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:border-emerald-800">
+                                        Guest
+                                    </span>
+                                @endif
+                            </div>
                             <span class="text-[10px] text-slate-500">{{ $trx->buyerEmail() ?? '-' }}</span>
                         </div>
                     </div>
@@ -111,12 +128,15 @@
                     $rowPajak = (int) ($trx->pajak ?? 0);
                     $rowInternetFee = (int) ($trx->internet_fee ?? 0);
                     $trxDetailPayload = [
+                        'id' => $trx->id,
                         'invoice' => $trx->invoice ?? '-',
                         'createdAt' => $trx->created_at ? $trx->created_at->format('d F Y, H:i') : '-',
                         'status' => $trx->status ?? 'PENDING',
                         'buyerName' => $trx->buyerName(),
                         'buyerEmail' => $trx->buyerEmail() ?? 'N/A',
                         'buyerPhone' => $trx->buyerPhone() ?? '',
+                        'isGuest' => $trx->isGuest(),
+                        'canEditEmail' => ($trx->isGuest() || $isCash),
                         'eventName' => $trx->event->event ?? 'N/A',
                         'items' => $trx->hargaCarts->map(fn ($i) => [
                             'name' => $i->kategori_harga ?? 'Tiket',
@@ -162,6 +182,10 @@
     <div
         x-data="{
             trx: null,
+            isEditingEmail: false,
+            editEmailValue: '',
+            editEmailError: '',
+            isSavingEmail: false,
             formatRp(val) {
                 return 'Rp ' + (Number(val) || 0).toLocaleString('id-ID');
             },
@@ -174,7 +198,32 @@
             openDetail(detail) {
                 if (!detail) return;
                 this.trx = detail;
+                this.isEditingEmail = false;
+                this.editEmailValue = detail.buyerEmail && detail.buyerEmail !== 'N/A' ? detail.buyerEmail : '';
+                this.editEmailError = '';
+                this.isSavingEmail = false;
                 $dispatch('open-modal', { name: 'trx-detail-modal' });
+            },
+            startEditEmail() {
+                this.editEmailValue = this.trx?.buyerEmail && this.trx.buyerEmail !== 'N/A' ? this.trx.buyerEmail : '';
+                this.editEmailError = '';
+                this.isEditingEmail = true;
+            },
+            async saveEmail() {
+                if (!this.trx?.id || this.isSavingEmail) return;
+                this.isSavingEmail = true;
+                this.editEmailError = '';
+                try {
+                    const res = await this.$wire.updateBuyerEmail(this.trx.id, this.editEmailValue);
+                    if (res && res.ok) {
+                        this.trx.buyerEmail = res.email;
+                        this.isEditingEmail = false;
+                    }
+                } catch (e) {
+                    this.editEmailError = 'Email tidak valid atau gagal disimpan.';
+                } finally {
+                    this.isSavingEmail = false;
+                }
             },
         }"
         x-on:open-trx-index-detail.window="openDetail($event.detail)"
@@ -195,12 +244,61 @@
                     </div>
                 </div>
 
-                <div class="flex items-center gap-4 bg-slate-50 dark:bg-slate-700/50 p-4 rounded-2xl">
-                    <div class="w-12 h-12 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold"
-                        x-text="(trx?.buyerName || '?').substring(0, 1)"></div>
-                    <div>
-                        <p class="text-sm font-bold text-slate-800 dark:text-white" x-text="trx?.buyerName || 'Guest/Cash'"></p>
-                        <p class="text-xs text-slate-500" x-text="(trx?.buyerEmail || 'N/A') + (trx?.buyerPhone ? ' | ' + trx.buyerPhone : '')"></p>
+                <div class="bg-slate-50 dark:bg-slate-700/50 p-4 rounded-2xl space-y-3">
+                    <div class="flex items-center justify-between gap-4">
+                        <div class="flex items-center gap-4 min-w-0">
+                            <div class="w-12 h-12 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold shrink-0"
+                                x-text="(trx?.buyerName || '?').substring(0, 1)"></div>
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <p class="text-sm font-bold text-slate-800 dark:text-white truncate" x-text="trx?.buyerName || 'Guest/Cash'"></p>
+                                    <span
+                                        x-show="trx?.isGuest"
+                                        style="display: none;"
+                                        class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:border-emerald-800 shrink-0"
+                                    >
+                                        Tanpa Login
+                                    </span>
+                                </div>
+                                <p class="text-xs text-slate-500 break-all" x-text="(trx?.buyerEmail || 'N/A') + (trx?.buyerPhone ? ' | ' + trx.buyerPhone : '')"></p>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            x-show="trx?.canEditEmail && !isEditingEmail"
+                            x-on:click="startEditEmail()"
+                            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-600 hover:bg-indigo-100 dark:bg-indigo-900/40 dark:text-indigo-300 shrink-0"
+                        >
+                            Ubah Email
+                        </button>
+                    </div>
+
+                    <div x-show="trx?.canEditEmail && isEditingEmail" style="display: none;" class="pt-2 border-t border-slate-200/70 dark:border-slate-600/60 space-y-2">
+                        <div class="flex items-center gap-2">
+                            <input
+                                type="email"
+                                x-model="editEmailValue"
+                                placeholder="email@contoh.com"
+                                class="flex-1 px-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                            >
+                            <button
+                                type="button"
+                                x-on:click="saveEmail()"
+                                x-bind:disabled="isSavingEmail"
+                                class="px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60"
+                            >
+                                <span x-show="!isSavingEmail">Simpan</span>
+                                <span x-show="isSavingEmail">Menyimpan...</span>
+                            </button>
+                            <button
+                                type="button"
+                                x-on:click="isEditingEmail = false; editEmailError = ''"
+                                class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-200 dark:bg-slate-600 text-slate-700 dark:text-slate-200"
+                            >
+                                Batal
+                            </button>
+                        </div>
+                        <p x-show="editEmailError" x-text="editEmailError" class="text-xs text-rose-600"></p>
                     </div>
                 </div>
 

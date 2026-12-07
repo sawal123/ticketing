@@ -65,7 +65,12 @@
             @endphp
             <div class="ticket-row">
                 <div>
-                    <div style="font-size:16px;font-weight:700;margin-bottom:4px;">{{ $ticket->event->event ?? 'Event GoTik' }}</div>
+                    <div style="font-size:16px;font-weight:700;margin-bottom:4px;">
+                        {{ $ticket->event->event ?? 'Event GoTik' }}
+                        @if ($ticket->isGuest())
+                            <span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:0.05em;background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.3);margin-left:6px;vertical-align:middle;">GUEST</span>
+                        @endif
+                    </div>
                     <div style="font-size:13px;color:var(--muted);display:flex;gap:14px;flex-wrap:wrap;">
                         <span>Invoice: <strong style="color:var(--text);">{{ $ticket->invoice }}</strong></span>
                         <span>Qty: <strong style="color:var(--text);">{{ $ticket->total_quantity }} Tiket</strong></span>
@@ -95,7 +100,12 @@
             @foreach ($pastTickets as $ticket)
                 <div class="ticket-row" style="opacity:0.8;">
                     <div>
-                        <div style="font-size:15px;font-weight:700;">{{ $ticket->event->event ?? 'Event GoTik' }}</div>
+                        <div style="font-size:15px;font-weight:700;">
+                            {{ $ticket->event->event ?? 'Event GoTik' }}
+                            @if ($ticket->isGuest())
+                                <span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:0.05em;background:rgba(16,185,129,0.14);color:#10b981;border:1px solid rgba(16,185,129,0.3);margin-left:6px;vertical-align:middle;">GUEST</span>
+                            @endif
+                        </div>
                         <div style="font-size:12.5px;color:var(--muted);">
                             Invoice: {{ $ticket->invoice }} · {{ $ticket->total_quantity }} Tiket · {{ $ticket->scanned_at ? 'Sudah Check-in' : 'Selesai' }}
                         </div>
