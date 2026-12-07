@@ -39,6 +39,11 @@
                 <i data-lucide="file-badge" class="w-5 h-5"></i>
                 <span class="font-medium text-sm">Identitas Legal</span>
             </button>
+            <button wire:click="setTab('bank')"
+                class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 {{ $activeTab === 'bank' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-200 dark:shadow-none' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
+                <i data-lucide="landmark" class="w-5 h-5"></i>
+                <span class="font-medium text-sm">Rekening Owner</span>
+            </button>
             <button wire:click="setTab('lite-mou')"
                 class="w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 {{ $activeTab === 'lite-mou' ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-200 dark:shadow-none' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800' }}">
                 <i data-lucide="shield-check" class="w-5 h-5"></i>
@@ -320,6 +325,39 @@
                                     <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
                                     Memproses...
                                 </span>
+                            </x-admin.button>
+                        </div>
+                    </form>
+                </x-admin.card>
+            @elseif($activeTab === 'bank')
+                <x-admin.card title="Rekening Owner" icon="landmark">
+                    <form wire:submit.prevent="updateOwnerBankAccount" class="space-y-6">
+                        <p class="text-sm text-slate-500 dark:text-slate-400">
+                            Kelola data rekening bank utama milik Owner/Platform.
+                        </p>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2 uppercase tracking-wider">Nama Bank</label>
+                                <input type="text" wire:model.defer="bank_name" class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-2xl text-slate-900 dark:text-white placeholder-slate-400 transition-all duration-200" placeholder="Contoh: BCA / Mandiri / BRI" required>
+                                @error('bank_name') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2 uppercase tracking-wider">Nomor Rekening</label>
+                                <input type="text" wire:model.defer="bank_account_number" class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-2xl text-slate-900 dark:text-white placeholder-slate-400 transition-all duration-200" placeholder="Contoh: 1234567890" required>
+                                @error('bank_account_number') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                            </div>
+
+                            <div class="md:col-span-2">
+                                <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-2 uppercase tracking-wider">Nama Pemilik Rekening (Atas Nama)</label>
+                                <input type="text" wire:model.defer="bank_account_holder" class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-2xl text-slate-900 dark:text-white placeholder-slate-400 transition-all duration-200" placeholder="Contoh: CV. Pilar Amana Perkasa" required>
+                                @error('bank_account_holder') <p class="mt-1 text-xs text-rose-500">{{ $message }}</p> @enderror
+                            </div>
+                        </div>
+
+                        <div class="flex justify-end pt-2">
+                            <x-admin.button type="submit" variant="primary" loadingTarget="updateOwnerBankAccount">
+                                Simpan Rekening Owner
                             </x-admin.button>
                         </div>
                     </form>
