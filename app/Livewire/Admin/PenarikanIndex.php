@@ -4,10 +4,12 @@ namespace App\Livewire\Admin;
 
 use App\Models\Bank;
 use App\Models\Penarikan;
+use App\Models\PlatformLegalProfile;
 use App\Services\PrivateTransferProofStorage;
 use App\Services\SecureImageStorage;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -76,8 +78,8 @@ class PenarikanIndex extends Component
             ->when($this->search, function ($query) {
                 $query->where(function ($searchQuery) {
                     $searchQuery->whereHas('user', function ($q) {
-                        $q->where('name', 'like', '%' . $this->search . '%');
-                    })->orWhere('note', 'like', '%' . $this->search . '%');
+                        $q->where('name', 'like', '%'.$this->search.'%');
+                    })->orWhere('note', 'like', '%'.$this->search.'%');
                 });
             })
             ->when($this->statusFilter !== 'all', function ($query) {
@@ -102,10 +104,10 @@ class PenarikanIndex extends Component
                 return false;
             }
 
-            $penarikan->update([
+            $penarikan->update(array_merge([
                 'status' => Penarikan::STATUS_PROCESSING,
                 'processing_at' => now(),
-            ]);
+            ], $this->ownerBankSnapshot()));
 
             return true;
         }, 3);
@@ -130,10 +132,10 @@ class PenarikanIndex extends Component
                 return false;
             }
 
-            $penarikan->update([
+            $penarikan->update(array_merge([
                 'status' => Penarikan::STATUS_SUCCESS,
                 'approved_at' => now(),
-            ]);
+            ], $this->ownerBankSnapshot()));
 
             return true;
         }, 3);
@@ -212,11 +214,18 @@ class PenarikanIndex extends Component
 
                 $oldProof = $penarikan->transfer_proof;
 
-                $penarikan->update([
+                $proofUpdate = [
                     'transfer_proof' => $storedProof,
                     'transfer_proof_uploaded_at' => now(),
                     'transfer_proof_uploaded_by' => Auth::user()->uid,
-                ]);
+                ];
+
+                if (strtoupper((string) $penarikan->status) !== Penarikan::STATUS_SUCCESS
+                    || ! filled($penarikan->owner_bank_account_number ?? null)) {
+                    $proofUpdate = array_merge($proofUpdate, $this->ownerBankSnapshot());
+                }
+
+                $penarikan->update($proofUpdate);
 
                 return $oldProof;
             }, 3);
@@ -262,6 +271,27 @@ class PenarikanIndex extends Component
             'bank_name' => filled($penarikan->bank_name) ? $penarikan->bank_name : ($fallbackBank->bank ?? null),
             'bank_account_name' => filled($penarikan->bank_account_name) ? $penarikan->bank_account_name : ($fallbackBank->nama ?? null),
             'bank_account_number' => filled($penarikan->bank_account_number) ? $penarikan->bank_account_number : ($fallbackBank->norek ?? null),
+        ];
+    }
+
+    private function ownerBankSnapshot(): array
+    {
+        if (! Schema::hasTable('platform_legal_profiles') || ! Schema::hasColumn('penarikans', 'owner_bank_name')) {
+            return [];
+        }
+
+        $profile = PlatformLegalProfile::query()
+            ->where('profile_key', PlatformLegalProfile::DEFAULT_KEY)
+            ->first();
+
+        if (! $profile) {
+            return [];
+        }
+
+        return [
+            'owner_bank_name' => $profile->bank_name,
+            'owner_bank_account_number' => $profile->bank_account_number,
+            'owner_bank_account_holder' => $profile->bank_account_holder,
         ];
     }
 }

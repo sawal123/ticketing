@@ -43,6 +43,12 @@ class SettingIndex extends Component
 
     public $website;
 
+    public $bank_name;
+
+    public $bank_account_number;
+
+    public $bank_account_holder;
+
     // File fields
     public $new_logo;
 
@@ -284,6 +290,36 @@ class SettingIndex extends Component
         session()->flash('success', 'Identitas legal berhasil diperbarui.');
     }
 
+    public function updateOwnerBankAccount()
+    {
+        $this->ensureAdmin();
+        $this->normalizeLegalProfileInput();
+
+        $this->validate([
+            'bank_name' => 'required|string|max:100',
+            'bank_account_number' => ['required', 'string', 'max:100', 'regex:/^[0-9\-\s]+$/'],
+            'bank_account_holder' => 'required|string|max:255',
+        ], [
+            'bank_name.required' => 'Nama bank wajib diisi.',
+            'bank_account_number.required' => 'Nomor rekening wajib diisi.',
+            'bank_account_number.regex' => 'Nomor rekening hanya boleh berisi angka, spasi, atau tanda hubung.',
+            'bank_account_holder.required' => 'Nama pemilik rekening wajib diisi.',
+        ]);
+
+        $profile = PlatformLegalProfile::query()->updateOrCreate(
+            ['profile_key' => PlatformLegalProfile::DEFAULT_KEY],
+            [
+                'bank_name' => $this->bank_name,
+                'bank_account_number' => $this->bank_account_number,
+                'bank_account_holder' => $this->bank_account_holder,
+            ]
+        );
+
+        $this->fillLegalProfileFields($profile);
+
+        session()->flash('success', 'Rekening Owner berhasil diperbarui.');
+    }
+
     public function render()
     {
         $this->ensureAdmin();
@@ -307,6 +343,9 @@ class SettingIndex extends Component
         $this->email = $profile?->email;
         $this->phone = $profile?->phone;
         $this->website = $profile?->website;
+        $this->bank_name = $profile?->bank_name;
+        $this->bank_account_number = $profile?->bank_account_number;
+        $this->bank_account_holder = $profile?->bank_account_holder;
     }
 
     private function resolveLegalProfile(): ?PlatformLegalProfile
@@ -327,6 +366,9 @@ class SettingIndex extends Component
             'email',
             'phone',
             'website',
+            'bank_name',
+            'bank_account_number',
+            'bank_account_holder',
         ] as $field) {
             $value = $this->{$field};
 
