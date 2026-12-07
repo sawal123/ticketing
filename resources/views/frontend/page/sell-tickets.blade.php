@@ -300,4 +300,58 @@
         </div>
     </div>
 </div>
+
+@if (session('partnership_success'))
+    <div
+        id="partnershipSuccessModal"
+        x-data="{ open: true }"
+        x-show="open"
+        x-on:keydown.escape.window="open = false"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="partnershipSuccessModalTitle"
+        style="position:fixed;inset:0;z-index:1060;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(10,6,18,0.65);backdrop-filter:blur(6px);"
+    >
+        <div
+            x-on:click.outside="open = false"
+            style="width:100%;max-width:440px;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:24px;padding:28px 24px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.28);position:relative;"
+        >
+            <button
+                type="button"
+                x-on:click="open = false"
+                aria-label="Tutup modal"
+                style="position:absolute;top:16px;right:16px;width:34px;height:34px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--muted);font-size:18px;line-height:1;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;"
+            >&times;</button>
+
+            <div style="width:60px;height:60px;border-radius:18px;background:rgba(34,197,94,0.16);color:#16a34a;display:inline-flex;align-items:center;justify-content:center;margin:0 auto 16px;">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                </svg>
+            </div>
+
+            <h3 id="partnershipSuccessModalTitle" style="font-size:21px;font-weight:800;margin:0 0 10px;color:var(--text);">
+                Pengajuan Berhasil Dikirim!
+            </h3>
+
+            <p style="font-size:14.5px;line-height:1.6;color:var(--muted);margin:0 0 22px;">
+                {{ session('partnership_success') }}
+            </p>
+
+            <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+                <button
+                    type="button"
+                    x-on:click="open = false"
+                    class="sell-btn secondary"
+                    style="min-width:120px;cursor:pointer;"
+                >
+                    Tutup
+                </button>
+                <a href="{{ url('/') }}" class="sell-btn primary" style="min-width:150px;">
+                    Kembali ke Beranda
+                </a>
+            </div>
+        </div>
+    </div>
+@endif
 @endsection
