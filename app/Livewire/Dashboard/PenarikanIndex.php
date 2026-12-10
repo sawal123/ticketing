@@ -4,6 +4,7 @@ namespace App\Livewire\Dashboard;
 
 use App\Models\Bank;
 use App\Models\Penarikan;
+use App\Models\PlatformLegalProfile;
 use App\Models\User;
 use App\Services\Withdrawals\WithdrawalBalanceService;
 use Illuminate\Support\Facades\Auth;
@@ -178,7 +179,7 @@ class PenarikanIndex extends Component
                     'note' => $note,
                     'kwitansi' => $availableBalance,
                     'status' => 'PENDING',
-                ] + $this->bankSnapshotFor($ownerId));
+                ] + $this->bankSnapshotFor($ownerId) + PlatformLegalProfile::ownerBankSnapshotForPenarikan());
             }, 3);
         } catch (ValidationException $e) {
             throw $e;

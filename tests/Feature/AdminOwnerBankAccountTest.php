@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Livewire\Admin\PenarikanIndex;
 use App\Livewire\Admin\SettingIndex;
+use App\Livewire\Dashboard\PenarikanIndex as DashboardPenarikanIndex;
 use App\Models\Bank;
 use App\Models\Penarikan;
 use App\Models\PlatformLegalProfile;
 use App\Models\User;
+use App\Services\Withdrawals\WithdrawalBalanceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -211,5 +213,69 @@ class AdminOwnerBankAccountTest extends TestCase
             ->assertSee('7776665554')
             ->assertDontSee('Owner Resmi Terbaru')
             ->assertDontSee('Admin Lama Legacy');
+    }
+
+    public function test_new_pending_penarikan_snapshots_owner_bank_at_creation_and_keeps_it_when_owner_updates_bank(): void
+    {
+        $admin = $this->createUser('admin');
+        $organizer = $this->createUser('penyewa');
+
+        Bank::create([
+            'uid' => $organizer->uid,
+            'uid_user' => $organizer->uid,
+            'nama' => 'EO Penerima',
+            'bank' => 'BRI',
+            'norek' => '123456789',
+        ]);
+
+        PlatformLegalProfile::create([
+            'profile_key' => PlatformLegalProfile::DEFAULT_KEY,
+            'bank_name' => 'BANK BCA',
+            'bank_account_number' => '1112223334',
+            'bank_account_holder' => 'Owner Saat Pengajuan',
+        ]);
+
+        // Mock available balance so organizer can submit a withdrawal request
+        $this->mock(WithdrawalBalanceService::class, function ($mock) {
+            $mock->shouldReceive('grossEarningsFor')->andReturn(1000000);
+            $mock->shouldReceive('deductedWithdrawalsFor')->andReturn(0);
+            $mock->shouldReceive('summaryFor')->andReturn([
+                'total_gross' => 1000000,
+                'total_withdrawn' => 0,
+                'total_reserved' => 0,
+                'available_balance' => 1000000,
+            ]);
+            $mock->shouldReceive('availableBalanceFor')->andReturn(1000000);
+        });
+
+        Livewire::actingAs($organizer)
+            ->test(DashboardPenarikanIndex::class)
+            ->set('amount', 500000)
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $penarikan = Penarikan::where('uid_user', $organizer->uid)->first();
+        $this->assertNotNull($penarikan);
+        $this->assertSame('BANK BCA', $penarikan->owner_bank_name);
+        $this->assertSame('1112223334', $penarikan->owner_bank_account_number);
+        $this->assertSame('Owner Saat Pengajuan', $penarikan->owner_bank_account_holder);
+
+        // Owner updates bank account in Admin settings
+        Livewire::actingAs($admin)
+            ->test(SettingIndex::class)
+            ->set('bank_name', 'BANK MANDIRI')
+            ->set('bank_account_number', '9998887776')
+            ->set('bank_account_holder', 'Owner Baru')
+            ->call('updateOwnerBankAccount')
+            ->assertHasNoErrors();
+
+        // Existing pending invoice still shows the snapshotted Owner bank account
+        $this->actingAs($organizer)
+            ->get('/invoice/'.$penarikan->uid)
+            ->assertOk()
+            ->assertSee('Owner Saat Pengajuan')
+            ->assertSee('BANK BCA')
+            ->assertSee('1112223334')
+            ->assertDontSee('Owner Baru');
     }
 }
