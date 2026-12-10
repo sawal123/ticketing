@@ -10,6 +10,7 @@ use App\Services\Payments\PaymentConfigurationAuditService;
 use App\Services\SecureImageStorage;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -181,12 +182,17 @@ class PaymentGatewayIndex extends Component
             'category' => $this->category,
             'default_fee_fixed' => $this->default_fee_fixed,
             'default_fee_percent' => $this->default_fee_percent,
-            'midtrans_fee_fixed' => $this->midtrans_fee_fixed,
-            'midtrans_fee_percent' => $this->midtrans_fee_percent,
             'midtrans_code' => $this->midtrans_code,
             'is_active' => $this->is_active,
             'slug' => Str::slug($this->payment),
         ];
+
+        if (Schema::hasColumn('payment_gateways', 'midtrans_fee_fixed')) {
+            $data['midtrans_fee_fixed'] = $this->midtrans_fee_fixed;
+        }
+        if (Schema::hasColumn('payment_gateways', 'midtrans_fee_percent')) {
+            $data['midtrans_fee_percent'] = $this->midtrans_fee_percent;
+        }
 
         $oldIcon = null;
         if ($this->icon) {
