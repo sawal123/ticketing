@@ -1275,6 +1275,7 @@
                                     'invoice' => $trx->invoice ?? '-',
                                     'paymentType' => strtoupper((string) ($trx->payment_type ?? 'N/A')),
                                     'isCash' => strtolower((string) $trx->payment_type) === 'cash',
+                                    'name' => $buyerName === '-' ? '' : $buyerName,
                                     'email' => $buyerEmail === '-' ? '' : $buyerEmail,
                                     'verification' => $isVerified ? 'verified' : 'unverified',
                                 ];
