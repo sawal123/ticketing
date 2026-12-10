@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Livewire\Admin\PenarikanIndex;
 use App\Livewire\Admin\SettingIndex;
+use App\Models\Bank;
 use App\Models\Penarikan;
 use App\Models\PlatformLegalProfile;
 use App\Models\User;
@@ -145,5 +146,70 @@ class AdminOwnerBankAccountTest extends TestCase
         $this->assertSame('Mandiri', $secondPenarikan->owner_bank_name);
         $this->assertSame('5556667778', $secondPenarikan->owner_bank_account_number);
         $this->assertSame('Owner Baru', $secondPenarikan->owner_bank_account_holder);
+    }
+
+    public function test_penarikan_invoice_prefers_owner_bank_snapshot_and_platform_legal_profile_over_legacy_admin_bank(): void
+    {
+        $admin = $this->createUser('admin');
+        $organizer = $this->createUser('penyewa');
+
+        // Legacy admin bank row in `banks` table that used to override invoice display
+        Bank::create([
+            'uid' => $admin->uid,
+            'uid_user' => $admin->uid,
+            'nama' => 'Admin Lama Legacy',
+            'bank' => 'BANK BCA',
+            'norek' => '453774953',
+        ]);
+
+        // Owner bank account configured in PlatformLegalProfile
+        PlatformLegalProfile::create([
+            'profile_key' => PlatformLegalProfile::DEFAULT_KEY,
+            'bank_name' => 'BANK MANDIRI',
+            'bank_account_number' => '8889990001',
+            'bank_account_holder' => 'Owner Resmi Terbaru',
+        ]);
+
+        // 1. Pending penarikan (no snapshot yet) should display PlatformLegalProfile bank account
+        $pendingPenarikan = Penarikan::create([
+            'uid' => (string) Str::uuid(),
+            'uid_user' => $organizer->uid,
+            'amount' => 1000000,
+            'status' => Penarikan::STATUS_PENDING,
+            'bank_name' => 'BRI',
+            'bank_account_number' => '123456789',
+            'bank_account_name' => 'EO Penerima',
+        ]);
+
+        $this->actingAs($organizer)
+            ->get('/invoice/'.$pendingPenarikan->uid)
+            ->assertOk()
+            ->assertSee('Owner Resmi Terbaru')
+            ->assertSee('BANK MANDIRI')
+            ->assertSee('8889990001')
+            ->assertDontSee('Admin Lama Legacy');
+
+        // 2. Processed penarikan keeps its own owner_bank snapshot even after PlatformLegalProfile changes
+        $completedPenarikan = Penarikan::create([
+            'uid' => (string) Str::uuid(),
+            'uid_user' => $organizer->uid,
+            'amount' => 2000000,
+            'status' => Penarikan::STATUS_SUCCESS,
+            'bank_name' => 'BRI',
+            'bank_account_number' => '123456789',
+            'bank_account_name' => 'EO Penerima',
+            'owner_bank_name' => 'BANK BNI',
+            'owner_bank_account_number' => '7776665554',
+            'owner_bank_account_holder' => 'Owner Snapshot Historis',
+        ]);
+
+        $this->actingAs($organizer)
+            ->get('/invoice/'.$completedPenarikan->uid)
+            ->assertOk()
+            ->assertSee('Owner Snapshot Historis')
+            ->assertSee('BANK BNI')
+            ->assertSee('7776665554')
+            ->assertDontSee('Owner Resmi Terbaru')
+            ->assertDontSee('Admin Lama Legacy');
     }
 }
