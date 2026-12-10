@@ -210,6 +210,9 @@ class TransactionController extends Controller
                 $cart->payment_fee_fixed = $pricing['payment_fee_fixed'];
                 $cart->payment_fee_percent = $pricing['payment_fee_percent'];
                 $cart->internet_fee = $pricing['internet_fee'];
+                if (Schema::hasColumn('carts', 'midtrans_fee_amount')) {
+                    $cart->midtrans_fee_amount = $pricing['midtrans_fee_amount'] ?? 0;
+                }
                 $cart->pajak = $pricing['tax_amount'];
                 $cart->pajak_persen = $pricing['tax_percent'];
                 $cart->gross_amount = $pricing['gross_amount'];

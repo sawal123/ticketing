@@ -65,6 +65,10 @@ class TicketPricingService
                 : max(0, $subtotal + $taxAmount + $internetFee);
         }
 
+        $midtransFeeAmount = $paymentGateway
+            ? $this->calculateMidtransFeeAmount($paymentGateway, $grossAmount)
+            : (int) ($cart->midtrans_fee_amount ?? 0);
+
         return [
             'ticket_total' => $ticketTotal,
             'discount' => $discount,
@@ -79,8 +83,17 @@ class TicketPricingService
             'payment_fee_fixed' => $paymentFee['payment_fee_fixed'],
             'payment_fee_percent' => $paymentFee['payment_fee_percent'],
             'internet_fee' => $internetFee,
+            'midtrans_fee_amount' => $midtransFeeAmount,
             'gross_amount' => $grossAmount,
         ];
+    }
+
+    public function calculateMidtransFeeAmount(PaymentGateway $gateway, int $grossAmount): int
+    {
+        $fixed = (float) ($gateway->midtrans_fee_fixed ?? 0);
+        $percent = (float) ($gateway->midtrans_fee_percent ?? 0);
+
+        return max(0, (int) round($fixed + (($percent / 100) * $grossAmount)));
     }
 
     public function calculateVoucherDiscount(Cart $cart, int $ticketTotal): int

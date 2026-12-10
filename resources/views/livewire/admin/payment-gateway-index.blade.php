@@ -44,7 +44,7 @@
         </x-admin.card>
 
         <!-- Table -->
-        <x-admin.table title="Daftar Payment Gateway" :headers="['Icon', 'Payment', 'Kategori', 'Midtrans Code', 'Biaya', 'Status', 'Aksi']" :count="$gateways->total()">
+        <x-admin.table title="Daftar Payment Gateway" :headers="['Icon', 'Payment', 'Kategori', 'Midtrans Code', 'Fee Pembeli', 'Biaya Midtrans', 'Status', 'Aksi']" :count="$gateways->total()">
             @forelse($gateways as $gateway)
                 <tr class="table-row-hover transition-colors">
                     <td class="px-5 py-4">
@@ -72,6 +72,11 @@
                     <td class="px-5 py-4">
                         <span class="font-semibold text-indigo-600 dark:text-indigo-400">
                             Rp {{ number_format((float) $gateway->default_fee_fixed, 0, ',', '.') }} + {{ rtrim(rtrim(number_format((float) $gateway->default_fee_percent, 4, '.', ''), '0'), '.') ?: '0' }}%
+                        </span>
+                    </td>
+                    <td class="px-5 py-4">
+                        <span class="font-semibold text-amber-600 dark:text-amber-400">
+                            Rp {{ number_format((float) ($gateway->midtrans_fee_fixed ?? 0), 0, ',', '.') }} + {{ rtrim(rtrim(number_format((float) ($gateway->midtrans_fee_percent ?? 0), 4, '.', ''), '0'), '.') ?: '0' }}%
                         </span>
                     </td>
                     <td class="px-5 py-4">
@@ -223,6 +228,21 @@
                     <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Fee Default Persen</label>
                     <x-admin.input type="number" min="0" step="0.0001" wire:model="default_fee_percent" required />
                     @error('default_fee_percent') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Biaya Midtrans Rupiah</label>
+                    <x-admin.input type="number" min="0" step="0.01" wire:model="midtrans_fee_fixed" required />
+                    @error('midtrans_fee_fixed') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Biaya Midtrans Persen</label>
+                    <x-admin.input type="number" min="0" step="0.0001" wire:model="midtrans_fee_percent" required />
+                    @error('midtrans_fee_percent') <span class="text-xs text-rose-500">{{ $message }}</span> @enderror
+                </div>
+                <div class="col-span-full">
+                    <p class="text-[11px] text-slate-400">
+                        Biaya Midtrans hanya digunakan untuk menghitung biaya modal ke Midtrans dan keuntungan bersih Fee Online di Admin (tidak dibebankan ke pembeli).
+                    </p>
                 </div>
                 <div class="col-span-full">
                     <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Icon Payment</label>
