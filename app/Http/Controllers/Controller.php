@@ -7,12 +7,14 @@ use App\Models\Bank;
 use App\Models\Cart;
 use App\Models\Cash;
 use App\Models\Penarikan;
+use App\Models\PlatformLegalProfile;
 use App\Models\User;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Foundation\Validation\ValidatesRequests;
 use Illuminate\Routing\Controller as BaseController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 
 class Controller extends BaseController
 {
@@ -31,22 +33,30 @@ class Controller extends BaseController
         }
 
         // 1. Cek apakah ini penarikan
+        $hasOwnerBankColumns = Schema::hasColumn('penarikans', 'owner_bank_name');
+        $penarikanSelect = [
+            'penarikans.uid',
+            'penarikans.uid_user',
+            'penarikans.amount',
+            'penarikans.kwitansi',
+            'penarikans.status',
+            'penarikans.bank_name',
+            'penarikans.bank_account_name',
+            'penarikans.bank_account_number',
+            'penarikans.created_at',
+            'penarikans.updated_at',
+            'users.name',
+            'users.email',
+            'users.gambar',
+        ];
+        if ($hasOwnerBankColumns) {
+            $penarikanSelect[] = 'penarikans.owner_bank_name';
+            $penarikanSelect[] = 'penarikans.owner_bank_account_number';
+            $penarikanSelect[] = 'penarikans.owner_bank_account_holder';
+        }
+
         $penarikan = Penarikan::join('users', 'users.uid', '=', 'penarikans.uid_user')
-            ->select(
-                'penarikans.uid',
-                'penarikans.uid_user',
-                'penarikans.amount',
-                'penarikans.kwitansi',
-                'penarikans.status',
-                'penarikans.bank_name',
-                'penarikans.bank_account_name',
-                'penarikans.bank_account_number',
-                'penarikans.created_at',
-                'penarikans.updated_at',
-                'users.name',
-                'users.email',
-                'users.gambar'
-            )
+            ->select($penarikanSelect)
             ->where('penarikans.uid', $uid)
             ->first();
 
@@ -83,18 +93,7 @@ class Controller extends BaseController
                 'bank' => filled($penarikan->bank_name) ? $penarikan->bank_name : ($fallbackBank->bank ?? '-'),
                 'norek' => filled($penarikan->bank_account_number) ? $penarikan->bank_account_number : ($fallbackBank->norek ?? '-'),
             ];
-            $cekBank = Bank::all();
-            $user = User::all();
-            $sbank = [];
-            foreach ($user as $value) {
-                if ($value->role === 'admin') {
-                    foreach ($cekBank as $value2) {
-                        if ($value->uid === $value2->uid) {
-                            $sbank[] = Bank::where('uid', $value2->uid)->first();
-                        }
-                    }
-                }
-            }
+            $sbank = $this->resolveAdminBankForInvoice($penarikan, $hasOwnerBankColumns);
 
             return view('invoice', [
                 'title' => 'Invoice Penarikan',
@@ -117,7 +116,7 @@ class Controller extends BaseController
                 'user_uid' => auth()->check() ? auth()->user()->uid : null,
                 'activity' => 'Data Export / View',
                 'login_status' => 'Success',
-                'description' => 'Accessed invoice/ticket: ' . ($cart->invoice ?? $uid),
+                'description' => 'Accessed invoice/ticket: '.($cart->invoice ?? $uid),
                 'impact_level' => 'Sensitif',
                 'ip_address' => request()->ip(),
                 'location' => $this->getLocation(request()->ip()),
@@ -133,6 +132,56 @@ class Controller extends BaseController
         }
 
         return redirect()->back();
+    }
+
+    private function resolveAdminBankForInvoice(object $penarikan, bool $hasOwnerBankColumns): array
+    {
+        if (
+            $hasOwnerBankColumns
+            && filled($penarikan->owner_bank_name ?? null)
+            && filled($penarikan->owner_bank_account_number ?? null)
+            && filled($penarikan->owner_bank_account_holder ?? null)
+        ) {
+            return [(object) [
+                'nama' => $penarikan->owner_bank_account_holder,
+                'bank' => $penarikan->owner_bank_name,
+                'norek' => $penarikan->owner_bank_account_number,
+            ]];
+        }
+
+        if (Schema::hasTable('platform_legal_profiles')) {
+            $profile = PlatformLegalProfile::query()
+                ->where('profile_key', PlatformLegalProfile::DEFAULT_KEY)
+                ->first();
+
+            if (
+                $profile
+                && filled($profile->bank_name)
+                && filled($profile->bank_account_number)
+                && filled($profile->bank_account_holder)
+            ) {
+                return [(object) [
+                    'nama' => $profile->bank_account_holder,
+                    'bank' => $profile->bank_name,
+                    'norek' => $profile->bank_account_number,
+                ]];
+            }
+        }
+
+        $adminUids = User::where('role', 'admin')->pluck('uid');
+        $legacyBank = $adminUids->isNotEmpty()
+            ? Bank::whereIn('uid', $adminUids)->first()
+            : null;
+
+        if ($legacyBank) {
+            return [$legacyBank];
+        }
+
+        return [(object) [
+            'nama' => '-',
+            'bank' => '-',
+            'norek' => '-',
+        ]];
     }
 
     private function userCanViewCart(Cart $cart): bool
@@ -169,7 +218,7 @@ class Controller extends BaseController
             if ($response->successful()) {
                 $data = $response->json();
 
-                return ($data['city'] ?? 'Unknown') . ', ' . ($data['country'] ?? 'Unknown');
+                return ($data['city'] ?? 'Unknown').', '.($data['country'] ?? 'Unknown');
             }
         } catch (\Exception $e) {
         }
