@@ -74,6 +74,8 @@ class EventDetail extends Component
 
     public $editingTransactionIsCash = false;
 
+    public $editingTransactionName = null;
+
     public $editingTransactionEmail = '';
 
     public $editingTransactionVerification = 'unverified';
@@ -1389,6 +1391,7 @@ class EventDetail extends Component
         $this->editingTransactionInvoice = (string) ($cart->invoice ?? '-');
         $this->editingTransactionPaymentType = strtoupper((string) ($cart->payment_type ?? 'N/A'));
         $this->editingTransactionIsCash = $isCash;
+        $this->editingTransactionName = $cart->buyerName();
         $this->editingTransactionEmail = $isCash
             ? (string) ($cart->cashBuyer?->email ?? '')
             : (string) ($cart->buyerEmail() ?? '');
@@ -1425,11 +1428,17 @@ class EventDetail extends Component
             'editingTransactionVerification' => ['required', 'in:unverified,verified'],
         ];
 
+        if ($this->editingTransactionName !== null) {
+            $rules['editingTransactionName'] = ['required', 'string', 'max:255'];
+        }
+
         if ($isCash) {
             $rules['editingTransactionEmail'] = ['required', 'email:rfc', 'max:255'];
         }
 
         $this->validate($rules, [
+            'editingTransactionName.required' => 'Nama pembeli wajib diisi.',
+            'editingTransactionName.max' => 'Nama pembeli maksimal 255 karakter.',
             'editingTransactionEmail.required' => 'Email pembeli wajib diisi untuk transaksi cash.',
             'editingTransactionEmail.email' => 'Format email pembeli tidak valid.',
             'editingTransactionVerification.required' => 'Status verifikasi wajib dipilih.',
@@ -1443,9 +1452,18 @@ class EventDetail extends Component
         }
 
         DB::transaction(function () use ($cart, $isCash) {
+            $trimmedName = $this->editingTransactionName !== null
+                ? trim((string) $this->editingTransactionName)
+                : null;
+
             if ($isCash) {
+                if ($trimmedName !== null) {
+                    $cart->cashBuyer->name = $trimmedName;
+                }
                 $cart->cashBuyer->email = strtolower(trim((string) $this->editingTransactionEmail));
                 $cart->cashBuyer->save();
+            } elseif ($trimmedName !== null && Schema::hasColumn('carts', 'ticket_holder_name')) {
+                $cart->ticket_holder_name = $trimmedName;
             }
 
             if ($this->editingTransactionVerification === 'verified') {
@@ -1469,9 +1487,10 @@ class EventDetail extends Component
         session()->flash('message', 'Data transaksi berhasil diperbarui.');
     }
 
-    public function saveEditedTransaction(string $uid, string $email, string $verification): void
+    public function saveEditedTransaction(string $uid, string $email, string $verification, ?string $name = null): void
     {
         $this->editingTransactionUid = $uid;
+        $this->editingTransactionName = $name;
         $this->editingTransactionEmail = $email;
         $this->editingTransactionVerification = $verification;
 
@@ -1484,6 +1503,7 @@ class EventDetail extends Component
         $this->editingTransactionInvoice = '';
         $this->editingTransactionPaymentType = '';
         $this->editingTransactionIsCash = false;
+        $this->editingTransactionName = null;
         $this->editingTransactionEmail = '';
         $this->editingTransactionVerification = 'unverified';
         $this->resetErrorBag();

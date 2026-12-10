@@ -423,4 +423,41 @@ class AdminEventTransactionVerificationTest extends TestCase
 
         $this->assertSame('0', (string) $cartB->fresh()->konfirmasi);
     }
+
+    public function test_admin_can_edit_buyer_name_on_cash_transaction_with_validation(): void
+    {
+        $admin = $this->makeUser(['uid' => 'admin-edit-name', 'role' => 'admin']);
+        $buyer = $this->makeUser(['uid' => 'buyer-edit-name', 'name' => 'Nama Akun Asli', 'email' => 'akun@example.test', 'role' => 'user']);
+        $event = $this->makeEvent();
+
+        $cashCart = $this->makeCart($buyer, $event, [
+            'uid' => 'cash-name-cart',
+            'invoice' => 'CASH-NAME-001',
+            'payment_type' => 'cash',
+            'konfirmasi' => '0',
+        ]);
+        Cash::create([
+            'uid' => $cashCart->uid,
+            'name' => 'Nama Cash Lama',
+            'email' => 'cashlama@example.test',
+        ]);
+
+        // 1. Validation rejects blank name
+        Livewire::actingAs($admin)
+            ->test(EventDetail::class, ['uid' => $event->uid])
+            ->call('saveEditedTransaction', $cashCart->uid, 'cashlama@example.test', 'unverified', '   ')
+            ->assertHasErrors(['editingTransactionName']);
+
+        $this->assertSame('Nama Cash Lama', Cash::where('uid', $cashCart->uid)->value('name'));
+
+        // 2. CASH transaction updates cashes.name and cashes.email without touching users table
+        Livewire::actingAs($admin)
+            ->test(EventDetail::class, ['uid' => $event->uid])
+            ->call('saveEditedTransaction', $cashCart->uid, 'cashbaru@example.test', 'verified', '  Nama Cash Baru  ')
+            ->assertHasNoErrors();
+
+        $this->assertSame('Nama Cash Baru', Cash::where('uid', $cashCart->uid)->value('name'));
+        $this->assertSame('cashbaru@example.test', Cash::where('uid', $cashCart->uid)->value('email'));
+        $this->assertSame('Nama Akun Asli', $buyer->fresh()->name);
+    }
 }

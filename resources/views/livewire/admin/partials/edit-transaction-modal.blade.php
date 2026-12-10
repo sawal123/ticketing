@@ -4,6 +4,7 @@
         invoice: '-',
         paymentType: 'N/A',
         isCash: false,
+        name: '',
         email: '',
         verification: 'unverified',
         saving: false,
@@ -13,6 +14,7 @@
             this.invoice = detail.invoice || '-';
             this.paymentType = detail.paymentType || 'N/A';
             this.isCash = Boolean(detail.isCash);
+            this.name = detail.name || '';
             this.email = detail.email || '';
             this.verification = detail.verification || 'unverified';
             this.saving = false;
@@ -21,7 +23,7 @@
         submitEdit() {
             if (!this.uid || this.saving) return;
             this.saving = true;
-            $wire.saveEditedTransaction(this.uid, this.email, this.verification).finally(() => {
+            $wire.saveEditedTransaction(this.uid, this.email, this.verification, this.name).finally(() => {
                 this.saving = false;
             });
         },
@@ -49,6 +51,15 @@
                 <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 border-indigo-200 dark:border-indigo-700"
                     x-text="paymentType">
                 </span>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">Nama Pembeli</label>
+                <input type="text" x-model="name" required placeholder="Masukkan nama pembeli..."
+                    class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 text-sm focus:ring-2 focus:ring-indigo-500 transition-all">
+                @error('editingTransactionName')
+                    <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                @enderror
             </div>
 
             <div>
