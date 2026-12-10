@@ -5,10 +5,10 @@ namespace App\Http\Controllers\Penyewa;
 use App\Http\Controllers\Controller;
 use App\Models\Bank;
 use App\Models\Event;
-use App\Models\EventDate;
 use App\Models\Harga;
 use App\Models\Partner;
 use App\Models\Penarikan;
+use App\Models\PlatformLegalProfile;
 use App\Models\Talent;
 use App\Models\User;
 use App\Models\Voucher;
@@ -178,7 +178,7 @@ class AddController extends Controller
                     'note' => 'Penarikan',
                     'kwitansi' => $availableBalance,
                     'status' => 'PENDING',
-                ] + $this->bankSnapshotFor($ownerUid));
+                ] + $this->bankSnapshotFor($ownerUid) + PlatformLegalProfile::ownerBankSnapshotForPenarikan());
             }, 3);
 
             return redirect()->back()->with('penarikan', 'Penarikan berhasil diajukan');
