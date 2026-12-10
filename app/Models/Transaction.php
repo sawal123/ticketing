@@ -36,4 +36,9 @@ class Transaction extends Model
     {
         return $this->belongsTo(Event::class, 'event_uid', 'uid');
     }
+
+    public function cart()
+    {
+        return $this->belongsTo(Cart::class, 'uid', 'uid');
+    }
 }

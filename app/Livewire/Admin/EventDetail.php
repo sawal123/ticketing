@@ -259,6 +259,11 @@ class EventDetail extends Component
             $ownerRevenueExpr = $snapshotService->ownerRevenueSqlExpression('carts', 'line_snapshots');
             $taxExpr = $snapshotService->taxSnapshotSqlExpression('carts', 'line_snapshots');
 
+            $hasMidtransFeeCol = Schema::hasColumn('carts', 'midtrans_fee_amount');
+            $midtransFeeExpr = $hasMidtransFeeCol
+                ? "COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) != 'cash' THEN COALESCE(carts.midtrans_fee_amount, 0) ELSE 0 END), 0)"
+                : '0';
+
             $row = $query
                 ->leftJoinSub($lineSubquery, 'line_snapshots', function ($join) {
                     $join->on('line_snapshots.uid', '=', 'carts.uid');
@@ -270,10 +275,14 @@ class EventDetail extends Component
                 ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' THEN (".$ownerRevenueExpr.') ELSE 0 END), 0) as cash_revenue')
                 ->selectRaw('COALESCE(SUM('.$taxExpr.'), 0) as total_pajak')
                 ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) != 'cash' THEN COALESCE(carts.internet_fee, 0) ELSE 0 END), 0) as total_internet_fee")
+                ->selectRaw($midtransFeeExpr.' as total_midtrans_fee')
                 ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' THEN COALESCE(carts.cash_fee_amount, 0) ELSE 0 END), 0) as total_cash_fee")
                 ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' AND (carts.cash_fee_settled = 1 OR carts.cash_scan_allowed_at IS NOT NULL) THEN COALESCE(carts.cash_fee_amount, 0) ELSE 0 END), 0) as total_cash_fee_settled")
                 ->selectRaw("COALESCE(SUM(CASE WHEN LOWER(COALESCE(carts.payment_type, '')) = 'cash' AND (carts.cash_fee_settled = 0 OR carts.cash_fee_settled IS NULL) AND carts.cash_scan_allowed_at IS NULL THEN COALESCE(carts.cash_fee_amount, 0) ELSE 0 END), 0) as total_cash_fee_unsettled")
                 ->first();
+
+            $totalInternetFee = (int) ($row->total_internet_fee ?? 0);
+            $totalMidtransFee = (int) ($row->total_midtrans_fee ?? 0);
 
             return [
                 'total_transactions' => (int) ($row->total_transactions ?? 0),
@@ -282,7 +291,9 @@ class EventDetail extends Component
                 'cash_revenue' => (int) ($row->cash_revenue ?? 0),
                 'total_tickets' => (int) ($row->total_tickets ?? 0),
                 'total_pajak' => (int) ($row->total_pajak ?? 0),
-                'total_internet_fee' => (int) ($row->total_internet_fee ?? 0),
+                'total_internet_fee' => $totalInternetFee,
+                'total_midtrans_fee' => $totalMidtransFee,
+                'total_internet_fee_net' => $totalInternetFee - $totalMidtransFee,
                 'total_cash_fee' => (int) ($row->total_cash_fee ?? 0),
                 'total_cash_fee_settled' => (int) ($row->total_cash_fee_settled ?? 0),
                 'total_cash_fee_unsettled' => (int) ($row->total_cash_fee_unsettled ?? 0),
@@ -293,6 +304,7 @@ class EventDetail extends Component
         $totalTransactions = $carts->count();
         $snapshotTotals = app(FinancialSnapshotService::class)->collectionTotals($carts);
         $totalInternetFee = $carts->filter(fn ($c) => strtolower((string) $c->payment_type) !== 'cash')->sum('internet_fee');
+        $totalMidtransFee = $carts->filter(fn ($c) => strtolower((string) $c->payment_type) !== 'cash')->sum('midtrans_fee_amount');
         $totalCashFee = $carts->filter(fn ($c) => strtolower((string) $c->payment_type) === 'cash')->sum('cash_fee_amount');
         $totalCashFeeSettled = $carts->filter(fn ($c) => strtolower((string) $c->payment_type) === 'cash' && ((bool) $c->cash_fee_settled || $c->cash_scan_allowed_at !== null))->sum('cash_fee_amount');
         $totalCashFeeUnsettled = $carts->filter(fn ($c) => strtolower((string) $c->payment_type) === 'cash' && ! (bool) $c->cash_fee_settled && $c->cash_scan_allowed_at === null)->sum('cash_fee_amount');
@@ -305,6 +317,8 @@ class EventDetail extends Component
             'total_tickets' => $snapshotTotals['total_quantity'],
             'total_pajak' => $snapshotTotals['tax_total'],
             'total_internet_fee' => (int) $totalInternetFee,
+            'total_midtrans_fee' => (int) $totalMidtransFee,
+            'total_internet_fee_net' => (int) $totalInternetFee - (int) $totalMidtransFee,
             'total_cash_fee' => (int) $totalCashFee,
             'total_cash_fee_settled' => (int) $totalCashFeeSettled,
             'total_cash_fee_unsettled' => (int) $totalCashFeeUnsettled,
@@ -1498,6 +1512,8 @@ class EventDetail extends Component
                 'total_tickets' => 0,
                 'total_pajak' => 0,
                 'total_internet_fee' => 0,
+                'total_midtrans_fee' => 0,
+                'total_internet_fee_net' => 0,
                 'total_cash_fee' => 0,
                 'total_cash_fee_settled' => 0,
                 'total_cash_fee_unsettled' => 0,

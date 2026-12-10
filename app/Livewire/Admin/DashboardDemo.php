@@ -7,6 +7,7 @@ use App\Models\Transaction;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -102,13 +103,21 @@ class DashboardDemo extends Component
             ->get()
             ->pluck('count', 'date');
 
-        $revenueTrend = $last7Days->map(fn ($date) => (int)$dailyRevenue->get($date, 0))->toArray();
-        $cashTrend = $last7Days->map(fn ($date) => (int)$dailyCash->get($date, 0))->toArray();
-        $nonCashTrend = $last7Days->map(fn ($date) => (int)$dailyNonCash->get($date, 0))->toArray();
+        $revenueTrend = $last7Days->map(fn ($date) => (int) $dailyRevenue->get($date, 0))->toArray();
+        $cashTrend = $last7Days->map(fn ($date) => (int) $dailyCash->get($date, 0))->toArray();
+        $nonCashTrend = $last7Days->map(fn ($date) => (int) $dailyNonCash->get($date, 0))->toArray();
         $chartLabels = $last7Days->map(fn ($date) => Carbon::parse($date)->format('d M'))->toArray();
 
         // 4. Recent Transactions for Table
-        $recentTransactions = Transaction::with(['user', 'event'])
+        $recentRelations = ['user', 'event'];
+        if (Schema::hasTable('carts')) {
+            $recentRelations[] = 'cart.hargaCarts';
+            if (Schema::hasTable('cashes')) {
+                $recentRelations[] = 'cart.cashBuyer';
+            }
+        }
+
+        $recentTransactions = Transaction::with($recentRelations)
             ->where('status_transaksi', 'SUCCESS')
             ->orderBy('created_at', 'desc')
             ->take(5)

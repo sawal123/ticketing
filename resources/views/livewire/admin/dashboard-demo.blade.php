@@ -272,13 +272,62 @@
         :headers="['User', 'Event', 'Amount', 'Invoice', 'Tanggal', 'Aksi']"
     >
         @foreach($recentTransactions as $transaction)
+            @php
+                $cart = $transaction->relationLoaded('cart') ? $transaction->cart : null;
+                $buyerName = $cart ? $cart->buyerName() : ($transaction->user->name ?? 'N/A');
+                $buyerEmail = $cart ? ($cart->buyerEmail() ?? 'N/A') : ($transaction->user->email ?? 'N/A');
+                $buyerPhone = $cart ? ($cart->buyerPhone() ?? '') : ($transaction->user->nomor ?? '');
+                $isGuest = $cart ? $cart->isGuest() : blank($transaction->user_uid);
+                $hargaCarts = ($cart && $cart->relationLoaded('hargaCarts')) ? $cart->hargaCarts : collect();
+                $rowSubtotal = (int) $hargaCarts->sum(fn ($i) => (int) $i->quantity * (int) $i->harga_ticket);
+                $rowDiscount = (int) $hargaCarts->sum(fn ($i) => (int) ($i->disc ?? 0));
+                $rowVoucher = $hargaCarts->first(fn ($i) => filled($i->voucher))?->voucher;
+                $rowInternetFee = (int) ($cart->internet_fee ?? 0);
+                $rowPajak = (int) ($cart->pajak ?? 0);
+                $rowTotalBayar = $hargaCarts->isNotEmpty()
+                    ? ($rowSubtotal - $rowDiscount + $rowPajak + $rowInternetFee)
+                    : (int) ($transaction->gross_amount ?: $transaction->amount);
+
+                $trxDetailPayload = [
+                    'invoice' => $transaction->invoice ?? '-',
+                    'createdAt' => $transaction->created_at ? $transaction->created_at->format('d F Y, H:i') : '-',
+                    'status' => $transaction->status_transaksi ?? 'SUCCESS',
+                    'buyerName' => $buyerName,
+                    'buyerEmail' => $buyerEmail,
+                    'buyerPhone' => $buyerPhone,
+                    'isGuest' => $isGuest,
+                    'eventName' => $transaction->event->event ?? 'N/A',
+                    'items' => $hargaCarts->map(fn ($i) => [
+                        'name' => $i->kategori_harga ?? 'Tiket',
+                        'qty' => (int) $i->quantity,
+                        'price' => (int) $i->harga_ticket,
+                        'total' => (int) $i->quantity * (int) $i->harga_ticket,
+                    ])->values()->all(),
+                    'subtotal' => $rowSubtotal,
+                    'discount' => $rowDiscount,
+                    'voucherCode' => $rowVoucher,
+                    'internetFee' => $rowInternetFee,
+                    'pajak' => $rowPajak,
+                    'pajakPersen' => (int) ($cart->pajak_persen ?? 0),
+                    'paymentType' => strtoupper((string) ($transaction->payment_type ?? $cart?->payment_type ?? 'N/A')),
+                    'totalBayar' => $rowTotalBayar,
+                    'invoiceUrl' => url('/invoice/' . $transaction->uid),
+                ];
+            @endphp
             <tr class="table-row-hover transition-colors">
                 <td class="px-5 py-4 whitespace-nowrap">
                     <div class="flex items-center gap-3">
-                        <div class="w-8 h-8 rounded-full bg-slate-200 flex items-center justify-center text-xs font-bold text-slate-600">
-                            {{ substr($transaction->user->name ?? '?', 0, 1) }}
+                        <div class="w-8 h-8 rounded-full bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-xs font-bold text-slate-600 dark:text-slate-300">
+                            {{ substr($buyerName, 0, 1) }}
                         </div>
-                        <span class="font-medium text-slate-800 dark:text-slate-200">{{ $transaction->user->name ?? 'N/A' }}</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="font-medium text-slate-800 dark:text-slate-200">{{ $buyerName }}</span>
+                            @if ($isGuest)
+                                <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:border-emerald-800">
+                                    Guest
+                                </span>
+                            @endif
+                        </div>
                     </div>
                 </td>
                 <td class="px-5 py-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">
@@ -294,11 +343,155 @@
                     {{ $transaction->created_at->format('d M Y, H:i') }}
                 </td>
                 <td class="px-5 py-4 text-center">
-                    <x-admin.button variant="ghost" size="sm" icon="external-link">
+                    <x-admin.button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        icon="external-link"
+                        data-trx-detail="{{ json_encode($trxDetailPayload) }}"
+                        x-on:click="$dispatch('open-dashboard-trx-detail', JSON.parse($el.dataset.trxDetail))"
+                    >
                         Detail
                     </x-admin.button>
                 </td>
             </tr>
         @endforeach
     </x-admin.table>
+
+    <div
+        x-data="{
+            trx: null,
+            formatRp(val) {
+                return 'Rp ' + (Number(val) || 0).toLocaleString('id-ID');
+            },
+            statusClass(status) {
+                if (status === 'SUCCESS') return 'bg-emerald-50 text-emerald-700 border-emerald-100';
+                if (status === 'PENDING') return 'bg-amber-50 text-amber-700 border-amber-100';
+                if (status === 'UNPAID') return 'bg-rose-50 text-rose-700 border-rose-100';
+                return 'bg-slate-50 text-slate-700 border-slate-100';
+            },
+            openDetail(detail) {
+                if (!detail) return;
+                this.trx = detail;
+                $dispatch('open-modal', { name: 'dashboard-trx-detail-modal' });
+            },
+        }"
+        x-on:open-dashboard-trx-detail.window="openDetail($event.detail)"
+    >
+        <style>
+            .no-scrollbar {
+                -ms-overflow-style: none;
+                scrollbar-width: none;
+            }
+            .no-scrollbar::-webkit-scrollbar {
+                display: none;
+            }
+        </style>
+        <x-admin.modal name="dashboard-trx-detail-modal" title="Detail Transaksi" icon="file-text">
+            <div x-show="trx !== null" style="display: none;" class="space-y-6 max-h-[75vh] overflow-y-auto px-1 no-scrollbar">
+                <div class="flex justify-between items-start border-b border-slate-100 dark:border-slate-700 pb-4">
+                    <div>
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Invoice</p>
+                        <p class="text-lg font-mono font-bold text-slate-800 dark:text-white" x-text="trx?.invoice || '-'"></p>
+                        <p class="text-[10px] text-slate-500 mt-1" x-text="trx?.createdAt || '-'"></p>
+                    </div>
+                    <div class="text-right">
+                        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Status</p>
+                        <span class="px-3 py-1 rounded-full text-xs font-bold border"
+                            x-bind:class="statusClass(trx?.status)"
+                            x-text="trx?.status || '-'"></span>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-4 bg-slate-50 dark:bg-slate-700/50 p-4 rounded-2xl">
+                    <div class="w-12 h-12 rounded-full bg-indigo-100 flex items-center justify-center text-indigo-600 font-bold shrink-0"
+                        x-text="(trx?.buyerName || '?').substring(0, 1)"></div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <p class="text-sm font-bold text-slate-800 dark:text-white truncate" x-text="trx?.buyerName || 'Guest/Cash'"></p>
+                            <span
+                                x-show="trx?.isGuest"
+                                style="display: none;"
+                                class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-900/30 dark:text-emerald-400 dark:border-emerald-800 shrink-0"
+                            >
+                                Tanpa Login
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 break-all" x-text="(trx?.buyerEmail || 'N/A') + (trx?.buyerPhone ? ' | ' + trx.buyerPhone : '')"></p>
+                    </div>
+                </div>
+
+                <div class="p-3 bg-indigo-50/50 dark:bg-indigo-900/10 rounded-xl border border-indigo-100/50 flex items-center gap-3">
+                    <i data-lucide="calendar" class="w-4 h-4 text-indigo-600"></i>
+                    <div class="flex flex-col">
+                        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Event Terkait</span>
+                        <span class="text-xs font-bold text-slate-700 dark:text-slate-300" x-text="trx?.eventName || 'N/A'"></span>
+                    </div>
+                </div>
+
+                <div x-show="(trx?.items || []).length > 0" style="display: none;">
+                    <h4 class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-3">Item Tiket</h4>
+                    <div class="space-y-2">
+                        <template x-for="(item, idx) in (trx?.items || [])" :key="idx">
+                            <div class="flex justify-between items-center p-3 rounded-xl border border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800">
+                                <div>
+                                    <p class="text-sm font-bold text-slate-800 dark:text-white" x-text="item.name"></p>
+                                    <p class="text-xs text-slate-500" x-text="item.qty + ' x ' + formatRp(item.price)"></p>
+                                </div>
+                                <div class="text-right font-bold text-indigo-600" x-text="formatRp(item.total)"></div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-slate-100 dark:border-slate-700 space-y-2">
+                    <div class="flex justify-between text-sm" x-show="(trx?.subtotal || 0) > 0" style="display: none;">
+                        <span class="text-slate-500">Subtotal Tiket</span>
+                        <span class="font-bold text-slate-800 dark:text-white" x-text="formatRp(trx?.subtotal)"></span>
+                    </div>
+                    <div x-show="(trx?.discount || 0) > 0" style="display: none;" class="flex justify-between text-sm">
+                        <span class="text-slate-500 flex items-center gap-1">
+                            Diskon
+                            <span x-show="trx?.voucherCode" style="display: none;"
+                                class="text-[10px] bg-emerald-50 text-emerald-600 px-1.5 py-0.5 rounded uppercase font-bold"
+                                x-text="trx?.voucherCode"></span>
+                        </span>
+                        <span class="font-bold text-emerald-600" x-text="'-' + formatRp(trx?.discount)"></span>
+                    </div>
+                    <div class="flex justify-between text-sm">
+                        <span class="text-slate-500">Internet Fee</span>
+                        <span class="font-bold text-slate-800 dark:text-white" x-text="formatRp(trx?.internetFee)"></span>
+                    </div>
+                    <div class="flex justify-between text-sm">
+                        <span class="text-slate-500">
+                            Pajak / Fee
+                            <span x-show="(trx?.pajakPersen || 0) > 0" style="display: none;"
+                                x-text="'(' + trx?.pajakPersen + '%)'"></span>
+                        </span>
+                        <span class="font-bold text-rose-600" x-text="formatRp(trx?.pajak)"></span>
+                    </div>
+                    <div class="flex justify-between text-sm border-t border-slate-100 dark:border-slate-700 pt-2 mt-2">
+                        <span class="text-slate-500 font-medium">Metode Pembayaran</span>
+                        <span class="font-bold text-slate-800 dark:text-white uppercase" x-text="trx?.paymentType || 'N/A'"></span>
+                    </div>
+                    <div class="flex justify-between text-lg font-extrabold pt-2">
+                        <span class="text-slate-800 dark:text-white">Total Bayar</span>
+                        <span class="text-indigo-600" x-text="formatRp(trx?.totalBayar)"></span>
+                    </div>
+                </div>
+
+                <div class="mt-8 grid grid-cols-2 gap-3">
+                    <x-admin.button type="button" x-on:click="show = false" variant="secondary" icon="x-circle" class="w-full !py-3">
+                        Tutup
+                    </x-admin.button>
+                    <a x-bind:href="trx?.invoiceUrl || '#'" target="_blank" class="block w-full">
+                        <x-admin.button type="button" variant="primary" icon="download"
+                            class="w-full !py-3 shadow-lg shadow-indigo-200">
+                            Download
+                        </x-admin.button>
+                    </a>
+                </div>
+            </div>
+        </x-admin.modal>
+    </div>
 </div>

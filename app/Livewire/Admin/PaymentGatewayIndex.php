@@ -10,6 +10,7 @@ use App\Services\Payments\PaymentConfigurationAuditService;
 use App\Services\SecureImageStorage;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -57,6 +58,10 @@ class PaymentGatewayIndex extends Component
 
     public $default_fee_percent = 0;
 
+    public $midtrans_fee_fixed = 0;
+
+    public $midtrans_fee_percent = 0;
+
     public $midtrans_code;
 
     public $icon;
@@ -90,6 +95,8 @@ class PaymentGatewayIndex extends Component
             'category' => 'required|string',
             'default_fee_fixed' => ['required', 'regex:/^\d{1,13}(\.\d{1,2})?$/'],
             'default_fee_percent' => ['required', 'regex:/^\d{1,4}(\.\d{1,4})?$/'],
+            'midtrans_fee_fixed' => ['required', 'regex:/^\d{1,13}(\.\d{1,2})?$/'],
+            'midtrans_fee_percent' => ['required', 'regex:/^\d{1,4}(\.\d{1,4})?$/'],
             'midtrans_code' => 'required|in:'.implode(',', array_keys(self::SUPPORTED_MIDTRANS_CODES)),
             'icon' => SecureImageStorage::rules(),
             'is_active' => 'boolean',
@@ -121,6 +128,8 @@ class PaymentGatewayIndex extends Component
         $this->biaya_type = 'rupiah';
         $this->default_fee_fixed = 0;
         $this->default_fee_percent = 0;
+        $this->midtrans_fee_fixed = 0;
+        $this->midtrans_fee_percent = 0;
         $this->midtrans_code = '';
         $this->icon = null;
         $this->currentIcon = null;
@@ -138,14 +147,30 @@ class PaymentGatewayIndex extends Component
         $this->category = $gateway->category;
         $this->biaya = $gateway->biaya;
         $this->biaya_type = $gateway->biaya_type;
-        $this->default_fee_fixed = $gateway->default_fee_fixed;
-        $this->default_fee_percent = $gateway->default_fee_percent;
+        $this->default_fee_fixed = $this->formatNumericInput($gateway->default_fee_fixed);
+        $this->default_fee_percent = $this->formatNumericInput($gateway->default_fee_percent);
+        $this->midtrans_fee_fixed = $this->formatNumericInput($gateway->midtrans_fee_fixed ?? 0);
+        $this->midtrans_fee_percent = $this->formatNumericInput($gateway->midtrans_fee_percent ?? 0);
         $this->midtrans_code = $gateway->midtrans_code;
         $this->currentIcon = $gateway->icon;
         $this->is_active = $gateway->is_active;
 
         $this->isModalOpen = true;
         $this->dispatch('open-modal', name: 'payment-gateway-modal');
+    }
+
+    private function formatNumericInput(mixed $value): string
+    {
+        $str = trim((string) ($value ?? '0'));
+        if ($str === '') {
+            return '0';
+        }
+
+        if (str_contains($str, '.')) {
+            $str = rtrim(rtrim($str, '0'), '.');
+        }
+
+        return $str === '' ? '0' : $str;
     }
 
     public function save()
@@ -161,6 +186,13 @@ class PaymentGatewayIndex extends Component
             'is_active' => $this->is_active,
             'slug' => Str::slug($this->payment),
         ];
+
+        if (Schema::hasColumn('payment_gateways', 'midtrans_fee_fixed')) {
+            $data['midtrans_fee_fixed'] = $this->midtrans_fee_fixed;
+        }
+        if (Schema::hasColumn('payment_gateways', 'midtrans_fee_percent')) {
+            $data['midtrans_fee_percent'] = $this->midtrans_fee_percent;
+        }
 
         $oldIcon = null;
         if ($this->icon) {

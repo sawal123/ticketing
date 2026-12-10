@@ -16,6 +16,8 @@ class PaymentGateway extends Model
         'biaya_type',
         'default_fee_fixed',
         'default_fee_percent',
+        'midtrans_fee_fixed',
+        'midtrans_fee_percent',
         'midtrans_code',
         'icon',
         'is_active',
@@ -26,6 +28,8 @@ class PaymentGateway extends Model
         'biaya' => 'decimal:2',
         'default_fee_fixed' => 'decimal:2',
         'default_fee_percent' => 'decimal:4',
+        'midtrans_fee_fixed' => 'decimal:2',
+        'midtrans_fee_percent' => 'decimal:4',
         'is_active' => 'boolean',
     ];
 

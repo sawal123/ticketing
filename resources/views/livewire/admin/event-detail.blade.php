@@ -1102,8 +1102,12 @@
                     </div>
                     <div class="min-w-0">
                         <p class="text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">Fee Online (Int. Fee)</p>
-                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">Rp {{ number_format($metrics['total_internet_fee'], 0, ',', '.') }}</p>
-                        <p class="text-[10px] text-slate-400 truncate">Payment Gateway</p>
+                        <p class="text-xl font-extrabold text-slate-800 dark:text-white truncate">Rp {{ number_format($metrics['total_internet_fee_net'] ?? $metrics['total_internet_fee'], 0, ',', '.') }}</p>
+                        <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] leading-snug text-slate-500 dark:text-slate-400">
+                            <span>Fee Internet: <span class="font-bold text-sky-600 dark:text-sky-400">Rp {{ number_format($metrics['total_internet_fee'], 0, ',', '.') }}</span></span>
+                            <span aria-hidden="true">•</span>
+                            <span>Midtrans: <span class="font-bold text-amber-600 dark:text-amber-400">Rp {{ number_format($metrics['total_midtrans_fee'] ?? 0, 0, ',', '.') }}</span></span>
+                        </p>
                     </div>
                 </div>
                 <div
