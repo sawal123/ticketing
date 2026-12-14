@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\ConfirmController;
 use App\Http\Controllers\Api\LandingController;
 use App\Http\Controllers\Api\ListTicketController;
 use App\Http\Controllers\Api\MidtransController;
+use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\SlideController;
 use Illuminate\Support\Facades\Route;
 
@@ -35,6 +36,9 @@ Route::middleware(['auth:sanctum', 'roles:penyewa,staff'])->group(function () {
     Route::get('/event/{uid}/verified-tickets', [ListTicketController::class, 'listTiketVerifikasi']);
     Route::get('/ticket/{uid}/detail', [ListTicketController::class, 'showTicketDetail']);
     Route::get('/listEvent', [ConfirmController::class, 'listEvent']);
+    Route::get('/profile', [ProfileController::class, 'show']);
+    Route::put('/profile', [ProfileController::class, 'update']);
+    Route::post('/profile/password', [ProfileController::class, 'updatePassword']);
     Route::post('/logout', [AuthController::class, 'logout']);
 });
 Route::get('/slide/{data?}', [SlideController::class, 'slide']);
