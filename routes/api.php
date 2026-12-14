@@ -21,6 +21,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:scanner-login');
+Route::post('/auth/google/exchange', [AuthController::class, 'exchangeGoogleCode'])->middleware('throttle:scanner-google-exchange');
 
 Route::middleware(['auth:sanctum', 'roles:penyewa,staff'])->group(function () {
     Route::get('/verfikasi/{data?}', [ConfirmController::class, 'verfikasi']);
