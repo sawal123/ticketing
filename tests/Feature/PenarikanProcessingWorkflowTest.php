@@ -335,6 +335,83 @@ class PenarikanProcessingWorkflowTest extends TestCase
         }
     }
 
+    public function test_admin_penarikan_uses_confirm_modal_instead_of_browser_wire_confirm(): void
+    {
+        [$tenant] = $this->tenantWithEvent();
+        $admin = $this->user(['role' => 'admin', 'email' => 'admin-modal-ui@example.test']);
+        $pending = $this->withdrawal($tenant, 50000, Penarikan::STATUS_PENDING);
+        $processing = $this->withdrawal($tenant, 75000, Penarikan::STATUS_PROCESSING, [
+            'processing_at' => now(),
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(AdminPenarikanIndex::class)
+            ->assertDontSee('wire:confirm', false)
+            ->assertSee("openStatusConfirmModal('{$pending->uid}', 'process')", false)
+            ->assertSee("openStatusConfirmModal('{$processing->uid}', 'complete')", false);
+    }
+
+    public function test_admin_can_process_and_complete_penarikan_via_confirm_modal(): void
+    {
+        [$tenant] = $this->tenantWithEvent();
+        $admin = $this->user(['role' => 'admin', 'email' => 'admin-modal-flow@example.test']);
+        $penarikan = $this->withdrawal($tenant, 50000, Penarikan::STATUS_PENDING);
+
+        Livewire::actingAs($admin)
+            ->test(AdminPenarikanIndex::class)
+            ->call('openStatusConfirmModal', $penarikan->uid, 'process')
+            ->assertDispatched('open-modal', name: 'penarikan-status-confirm-modal')
+            ->assertSet('confirmPenarikanUid', $penarikan->uid)
+            ->assertSet('confirmAction', 'process')
+            ->assertSee('Ya, Proses')
+            ->call('confirmStatusTransition')
+            ->assertDispatched('close-modal', name: 'penarikan-status-confirm-modal')
+            ->assertSet('confirmPenarikanUid', null)
+            ->assertSet('confirmAction', null);
+
+        $this->assertSame(Penarikan::STATUS_PROCESSING, $penarikan->fresh()->status);
+
+        Livewire::actingAs($admin)
+            ->test(AdminPenarikanIndex::class)
+            ->call('openStatusConfirmModal', $penarikan->uid, 'complete')
+            ->assertDispatched('open-modal', name: 'penarikan-status-confirm-modal')
+            ->assertSet('confirmPenarikanUid', $penarikan->uid)
+            ->assertSet('confirmAction', 'complete')
+            ->assertSee('Ya, Selesaikan')
+            ->assertSee('Bukti transfer belum diunggah.')
+            ->call('confirmStatusTransition')
+            ->assertDispatched('close-modal', name: 'penarikan-status-confirm-modal');
+
+        $penarikan->refresh();
+        $this->assertSame(Penarikan::STATUS_SUCCESS, $penarikan->status);
+        $this->assertNotNull($penarikan->approved_at);
+    }
+
+    public function test_confirm_modal_enforces_authoritative_status_transitions_server_side(): void
+    {
+        [$tenant] = $this->tenantWithEvent();
+        $admin = $this->user(['role' => 'admin', 'email' => 'admin-modal-guard@example.test']);
+        $pending = $this->withdrawal($tenant, 50000, Penarikan::STATUS_PENDING);
+
+        // Cannot open complete modal for a pending withdrawal
+        Livewire::actingAs($admin)
+            ->test(AdminPenarikanIndex::class)
+            ->call('openStatusConfirmModal', $pending->uid, 'complete')
+            ->assertNotDispatched('open-modal')
+            ->assertSet('confirmPenarikanUid', null)
+            ->assertSet('confirmAction', null);
+
+        // Cannot bypass status transition by setting confirm state directly
+        Livewire::actingAs($admin)
+            ->test(AdminPenarikanIndex::class)
+            ->set('confirmPenarikanUid', $pending->uid)
+            ->set('confirmAction', 'complete')
+            ->call('confirmStatusTransition')
+            ->assertDispatched('close-modal', name: 'penarikan-status-confirm-modal');
+
+        $this->assertSame(Penarikan::STATUS_PENDING, $pending->fresh()->status);
+    }
+
     private function tenantWithEvent(array $userOverrides = []): array
     {
         $tenant = $this->user(array_merge(['role' => 'penyewa'], $userOverrides));

@@ -37,6 +37,12 @@ class PenarikanIndex extends Component
 
     public $transferProof = null;
 
+    public ?string $confirmPenarikanUid = null;
+
+    public ?string $confirmAction = null;
+
+    public ?array $confirmPenarikanSummary = null;
+
     protected $queryString = [
         'search' => ['except' => ''],
         'statusFilter' => ['except' => 'all'],
@@ -152,6 +158,76 @@ class PenarikanIndex extends Component
     public function approve($uid)
     {
         return $this->complete($uid);
+    }
+
+    public function openStatusConfirmModal(string $uid, string $action): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
+
+        if (! in_array($action, ['process', 'complete'], true)) {
+            $this->resetConfirmState();
+
+            return;
+        }
+
+        $penarikan = Penarikan::with('user')
+            ->where('uid', $uid)
+            ->firstOrFail();
+
+        $status = strtoupper((string) $penarikan->status);
+
+        if ($action === 'process' && $status !== Penarikan::STATUS_PENDING) {
+            $this->resetConfirmState();
+            session()->flash('error', 'Penarikan hanya dapat diproses jika masih berstatus pending.');
+
+            return;
+        }
+
+        if ($action === 'complete' && $status !== Penarikan::STATUS_PROCESSING) {
+            $this->resetConfirmState();
+            session()->flash('error', 'Penarikan hanya dapat diselesaikan jika sedang diproses.');
+
+            return;
+        }
+
+        $this->confirmPenarikanUid = $penarikan->uid;
+        $this->confirmAction = $action;
+        $this->confirmPenarikanSummary = [
+            'penyewa' => $penarikan->user->name ?? '-',
+            'status' => $penarikan->status,
+            'amount' => (int) $penarikan->amount,
+            'has_transfer_proof' => filled($penarikan->transfer_proof),
+        ];
+
+        $this->dispatch(
+            'open-modal',
+            name: 'penarikan-status-confirm-modal',
+            title: $action === 'process' ? 'Proses Permintaan Penarikan' : 'Selesaikan Penarikan'
+        );
+    }
+
+    public function confirmStatusTransition(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
+
+        $uid = $this->confirmPenarikanUid;
+        $action = $this->confirmAction;
+
+        $this->resetConfirmState();
+
+        if (! is_string($uid) || $uid === '' || ! in_array($action, ['process', 'complete'], true)) {
+            $this->dispatch('close-modal', name: 'penarikan-status-confirm-modal');
+
+            return;
+        }
+
+        if ($action === 'process') {
+            $this->process($uid);
+        } else {
+            $this->complete($uid);
+        }
+
+        $this->dispatch('close-modal', name: 'penarikan-status-confirm-modal');
     }
 
     public function openDetail(string $uid): void
@@ -293,5 +369,12 @@ class PenarikanIndex extends Component
             'owner_bank_account_number' => $profile->bank_account_number,
             'owner_bank_account_holder' => $profile->bank_account_holder,
         ];
+    }
+
+    private function resetConfirmState(): void
+    {
+        $this->confirmPenarikanUid = null;
+        $this->confirmAction = null;
+        $this->confirmPenarikanSummary = null;
     }
 }
