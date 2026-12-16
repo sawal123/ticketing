@@ -570,7 +570,7 @@ class GuestCheckoutFlowTest extends TestCase
         $this->assertSame(url('/transaksi'), $finishUrl);
     }
 
-    public function test_guest_paynow_requires_terms_agreement_and_preserves_old_gateway(): void
+    public function test_guest_paynow_requires_terms_agreement(): void
     {
         $event = $this->event();
         $harga = $this->harga($event, ['harga' => 100000, 'qty' => 5]);
@@ -595,7 +595,8 @@ class GuestCheckoutFlowTest extends TestCase
             ])
             ->assertRedirect($checkoutUrl)
             ->assertSessionHasErrors('msg')
-            ->assertSessionHasInput('payment_gateway_id', (string) $gateway->id);
+            ->assertSessionHasInput('ticket_holder_name', 'Guest Tanpa Centang')
+            ->assertSessionMissing('payment_gateway_id');
 
         $this->assertSame(Cart::STATUS_RESERVED, $cart->fresh()->status);
     }

@@ -601,7 +601,6 @@ class TransactionController extends Controller
     protected function recipientInput(Request $request): array
     {
         return $request->only([
-            'payment_gateway_id',
             'ticket_holder_name',
             'ticket_recipient_email',
             'ticket_holder_phone',
