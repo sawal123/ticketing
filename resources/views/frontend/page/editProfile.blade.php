@@ -27,9 +27,16 @@
                             stroke-dasharray="8 6" stroke-linecap="round" />
                     </svg>
 
+                    @php
+                        $avatarSrc = blank($dataUser->gambar) || $dataUser->gambar === '-'
+                            ? url('/storage/logo/logo.png')
+                            : (str_starts_with((string) $dataUser->gambar, 'http')
+                                ? $dataUser->gambar
+                                : url('/storage/user/' . $dataUser->gambar));
+                    @endphp
                     <div class="avatar-img">
                         <img id="preview-image" onclick="document.getElementById('gambar').click()"
-                            src="{{ $dataUser->gambar === '' ? url('/storage/logo/logo.png') : url('/storage/user/' . $dataUser->gambar) }}"
+                            src="{{ $avatarSrc }}"
                             style="width:100%;height:100%;object-fit:cover;border-radius:50%;cursor:pointer;">
                     </div>
 

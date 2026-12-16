@@ -338,6 +338,21 @@ class TicketReservationService
         }, 3);
     }
 
+    public function cancelGuestReservationByEmail(string $cartUid, string $email): Cart
+    {
+        $normalizedEmail = strtolower(trim($email));
+
+        return DB::transaction(function () use ($cartUid, $normalizedEmail) {
+            $cart = Cart::where('uid', $cartUid)
+                ->where('is_guest', true)
+                ->whereRaw('LOWER(TRIM(ticket_recipient_email)) = ?', [$normalizedEmail])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            return $this->cancelLockedReservation($cart);
+        }, 3);
+    }
+
     protected function cancelLockedReservation(Cart $cart): Cart
     {
         $statusUpper = strtoupper((string) $cart->status);

@@ -48,8 +48,21 @@ class DeleteController extends Controller
         try {
             if ($cart->isGuest()) {
                 $tokenHash = $ownershipService->guestTokenHashForCart($request, $cart->uid);
-                $reservationService->cancelGuestReservation($cart->uid, (string) $tokenHash);
+
+                if ($tokenHash !== null
+                    && filled($cart->guest_token_hash)
+                    && hash_equals((string) $cart->guest_token_hash, $tokenHash)) {
+                    $reservationService->cancelGuestReservation($cart->uid, $tokenHash);
+                } elseif (Auth::check() && filled(Auth::user()->email)) {
+                    $reservationService->cancelGuestReservationByEmail($cart->uid, (string) Auth::user()->email);
+                } else {
+                    abort(404);
+                }
             } else {
+                if (! Auth::check()) {
+                    abort(404);
+                }
+
                 $reservationService->cancelOwnedReservation($cart->uid, Auth::user()->uid);
             }
         } catch (ValidationException $exception) {

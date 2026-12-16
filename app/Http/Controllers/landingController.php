@@ -184,6 +184,7 @@ class landingController extends Controller
     public function listTransaksi()
     {
         $user = Auth::user();
+        $ownershipService = app(CartOwnershipService::class);
         $relations = Schema::hasTable('cashes') ? ['event', 'hargaCarts', 'cashBuyer'] : ['event', 'hargaCarts'];
 
         // Mengambil transaksi akun dan transaksi guest dengan email yang sama
@@ -193,12 +194,15 @@ class landingController extends Controller
         )
             ->orderBy('created_at', 'desc')
             ->get()
-            ->map(function ($cart) {
-                // Menghitung total quantity dan harga secara otomatis via Collection Laravel
+            ->map(function ($cart) use ($ownershipService) {
+                // Menghitung total quantity dan nominal transaksi secara konsisten
                 $cart->total_quantity = $cart->hargaCarts->sum('quantity');
-                $cart->total_harga = $cart->hargaCarts->sum(function ($hc) {
-                    return $hc->quantity * $hc->harga_ticket;
-                });
+                $cart->total_harga = $cart->gross_amount !== null
+                    ? (int) $cart->gross_amount
+                    : $cart->hargaCarts->sum(function ($hc) {
+                        return $hc->quantity * $hc->harga_ticket;
+                    });
+                $cart->detail_url = $ownershipService->detailUrl($cart);
 
                 // Memastikan data event tersedia untuk view
                 $cart->event_name = $cart->event->event ?? 'Event Tidak Diketahui';
@@ -213,9 +217,10 @@ class landingController extends Controller
         ]);
     }
 
-    public function search($search = null)
+    public function search(Request $request, $search = null)
     {
-        $search = is_string($search) ? trim($search) : null;
+        $rawSearch = $search ?? $request->query('q', $request->query('cari'));
+        $search = is_string($rawSearch) ? trim($rawSearch) : null;
 
         // Siapkan query dasar
         $query = Event::with(['harga' => function ($q) {
@@ -239,7 +244,7 @@ class landingController extends Controller
             });
         }
 
-        $events = $query->orderBy('created_at', 'desc')->get();
+        $events = $query->orderBy('created_at', 'desc')->paginate(12)->withQueryString();
         $categories = Category::orderBy('name')->get();
 
         $recommendedEvents = Event::with(['harga' => function ($q) {
@@ -271,10 +276,10 @@ class landingController extends Controller
         $cari = trim((string) $request->input('cari'));
 
         if ($cari === '') {
-            return redirect('/search');
+            return redirect()->route('events.search');
         }
 
-        return redirect('/search/'.$cari)->withInput();
+        return redirect()->route('events.search', ['q' => $cari]);
     }
 
     public function term()
