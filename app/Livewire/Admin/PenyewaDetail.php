@@ -5,6 +5,7 @@ namespace App\Livewire\Admin;
 use App\Models\Bank;
 use App\Models\Event;
 use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -16,6 +17,7 @@ class PenyewaDetail extends Component
 
     public function mount(string $uid): void
     {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
         $this->uid = $uid;
     }
 
@@ -33,6 +35,7 @@ class PenyewaDetail extends Component
 
     public function render()
     {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
         $penyewa = $this->penyewa();
 
         $bank = Bank::where(function ($q) {

@@ -115,6 +115,7 @@ class PaymentGatewayIndex extends Component
 
     public function openCreateModal()
     {
+        $this->ensureAdmin();
         $this->resetFields();
         $this->isModalOpen = true;
         $this->dispatch('open-modal', name: 'payment-gateway-modal');
@@ -140,6 +141,7 @@ class PaymentGatewayIndex extends Component
 
     public function edit($id)
     {
+        $this->ensureAdmin();
         $this->resetFields();
         $gateway = PaymentGateway::findOrFail($id);
         $this->editingId = $id;
@@ -175,6 +177,7 @@ class PaymentGatewayIndex extends Component
 
     public function save()
     {
+        $this->ensureAdmin();
         $this->validate();
 
         $data = [
@@ -202,7 +205,7 @@ class PaymentGatewayIndex extends Component
 
         if ($this->editingId) {
             $actor = Auth::user();
-            abort_unless($actor, 403);
+            abort_unless($actor && strtolower((string) $actor->role) === 'admin', 403);
 
             DB::transaction(function () use ($actor, $data) {
                 $gateway = PaymentGateway::query()->lockForUpdate()->findOrFail($this->editingId);
@@ -250,7 +253,7 @@ class PaymentGatewayIndex extends Component
     public function toggleStatus($id)
     {
         $actor = Auth::user();
-        abort_unless($actor, 403);
+        abort_unless($actor && strtolower((string) $actor->role) === 'admin', 403);
 
         DB::transaction(function () use ($actor, $id) {
             $gateway = PaymentGateway::query()->lockForUpdate()->findOrFail($id);
@@ -333,6 +336,7 @@ class PaymentGatewayIndex extends Component
 
     public function confirmDelete($id)
     {
+        $this->ensureAdmin();
         $this->deletingId = $id;
         $gateway = PaymentGateway::findOrFail($id);
 
@@ -348,6 +352,7 @@ class PaymentGatewayIndex extends Component
 
     public function delete()
     {
+        $this->ensureAdmin();
         if ($this->deletingId) {
             $gateway = PaymentGateway::findOrFail($this->deletingId);
 
@@ -408,8 +413,13 @@ class PaymentGatewayIndex extends Component
 
     public function render()
     {
-        $gateways = PaymentGateway::where('payment', 'like', '%'.$this->search.'%')
-            ->orWhere('category', 'like', '%'.$this->search.'%')
+        $gateways = PaymentGateway::query()
+            ->when($this->search, function ($query) {
+                $query->where(function ($sub) {
+                    $sub->where('payment', 'like', '%'.$this->search.'%')
+                        ->orWhere('category', 'like', '%'.$this->search.'%');
+                });
+            })
             ->orderBy('category')
             ->orderBy('payment')
             ->paginate(10);
@@ -417,5 +427,10 @@ class PaymentGatewayIndex extends Component
         return view('livewire.admin.payment-gateway-index', [
             'gateways' => $gateways,
         ])->layout('admin.layout', ['title' => 'Payment Gateway']);
+    }
+
+    private function ensureAdmin(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
     }
 }

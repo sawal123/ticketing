@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Models\ActivityLog;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -16,6 +17,11 @@ class ActivityIndex extends Component
     public $filterImpact = 'all';
     public $filterStatus = 'all';
     public $filterCategory = 'all';
+
+    public function mount(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
+    }
 
     public function updated($propertyName)
     {
@@ -53,6 +59,7 @@ class ActivityIndex extends Component
 
     public function render()
     {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
         $activities = ActivityLog::with(['user', 'event', 'paymentGateway'])
             ->when($this->search, function ($query) {
                 $query->where(function ($searchQuery) {

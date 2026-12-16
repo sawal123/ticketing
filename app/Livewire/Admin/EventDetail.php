@@ -192,6 +192,11 @@ class EventDetail extends Component
         $this->eventUid = $uid;
     }
 
+    private function authorizeAdminAction(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
+    }
+
     private function canManagePaymentTab(): bool
     {
         return optional(Auth::user())->role === 'admin';
@@ -1186,6 +1191,7 @@ class EventDetail extends Component
 
     public function confirmEvent(): void
     {
+        $this->authorizeAdminAction();
         $event = Event::where('uid', $this->eventUid)->firstOrFail();
 
         if ((string) $event->konfirmasi === '1' && $event->status === 'active') {
@@ -1211,6 +1217,7 @@ class EventDetail extends Component
 
     public function toggleTicketStatus($id)
     {
+        $this->authorizeAdminAction();
         $harga = $this->scopedHarga($id);
         $harga->status = $harga->status === 'active' ? 'inactive' : 'active';
         $harga->save();
@@ -1219,12 +1226,10 @@ class EventDetail extends Component
 
     public function confirmDeleteTicket($id)
     {
+        $this->authorizeAdminAction();
         $harga = $this->scopedHarga($id);
-        $hasTransactions = $harga->hargaCarts()->whereHas('cart', function ($q) {
-            $q->where('status', 'SUCCESS');
-        })->exists();
 
-        if ($hasTransactions) {
+        if ($this->hargaHasActiveOrPaidTransactions($harga)) {
             $this->dispatch('open-modal', name: 'forbidden-delete-modal');
 
             return;
@@ -1236,8 +1241,18 @@ class EventDetail extends Component
 
     public function deleteTicket()
     {
+        $this->authorizeAdminAction();
         if ($this->deletingHargaId) {
             $harga = $this->scopedHarga($this->deletingHargaId);
+
+            if ($this->hargaHasActiveOrPaidTransactions($harga)) {
+                $this->dispatch('close-modal', name: 'delete-ticket-modal');
+                $this->deletingHargaId = null;
+                $this->dispatch('open-modal', name: 'forbidden-delete-modal');
+
+                return;
+            }
+
             $harga->delete();
             $this->dispatch('close-modal', name: 'delete-ticket-modal');
             $this->deletingHargaId = null;
@@ -1247,6 +1262,7 @@ class EventDetail extends Component
 
     public function editTicket($id)
     {
+        $this->authorizeAdminAction();
         $harga = $this->scopedHarga($id);
         $this->resetValidation();
         $this->editingHargaId = $id;
@@ -1264,6 +1280,7 @@ class EventDetail extends Component
 
     public function updateTicket()
     {
+        $this->authorizeAdminAction();
         $this->validate([
             'editingHarga.kategori' => 'required|string|max:255',
             'editingHarga.qty' => 'required|integer|min:0',
@@ -1279,9 +1296,18 @@ class EventDetail extends Component
         }
 
         $harga = $this->scopedHarga($this->editingHargaId);
+        $minQty = $this->minimumLockedQty($harga);
+        $requestedQty = (int) $this->editingHarga['qty'];
+
+        if ($requestedQty < $minQty) {
+            $this->addError('editingHarga.qty', "Stok tidak boleh lebih kecil dari jumlah tiket terjual atau tereservasi ({$minQty}).");
+
+            return;
+        }
+
         $attributes = [
             'kategori' => $this->editingHarga['kategori'],
-            'qty' => (int) $this->editingHarga['qty'],
+            'qty' => $requestedQty,
             'harga' => (int) $this->editingHarga['harga'],
         ];
 
@@ -1298,6 +1324,36 @@ class EventDetail extends Component
     private function scopedHarga($id): Harga
     {
         return Harga::where('uid', $this->eventUid)->findOrFail($id);
+    }
+
+    private function hargaHasActiveOrPaidTransactions(Harga $harga): bool
+    {
+        return $harga->hargaCarts()->whereHas('cart', function ($q) {
+            $q->whereIn('status', [
+                Cart::STATUS_SUCCESS,
+                Cart::STATUS_PENDING,
+                Cart::STATUS_RESERVED,
+                Cart::STATUS_PAYMENT_REVIEW,
+                Cart::STATUS_UNPAID,
+            ]);
+        })->exists();
+    }
+
+    private function minimumLockedQty(Harga $harga): int
+    {
+        $cartQuantity = (int) $harga->hargaCarts()
+            ->whereHas('cart', function ($q) {
+                $q->whereIn('status', [
+                    Cart::STATUS_SUCCESS,
+                    Cart::STATUS_RESERVED,
+                    Cart::STATUS_PENDING,
+                    Cart::STATUS_PAYMENT_REVIEW,
+                    Cart::STATUS_UNPAID,
+                ]);
+            })
+            ->sum('quantity');
+
+        return max((int) ($harga->sold_qty ?? 0) + (int) ($harga->reserved_qty ?? 0), $cartQuantity);
     }
 
     private function resolveValidatedPromoPayload(array $input, string $prefix): ?array
@@ -1353,6 +1409,7 @@ class EventDetail extends Component
 
     public function showTransactionDetail($uid)
     {
+        $this->authorizeAdminAction();
         $exists = $this->authorizedTransactionQuery()
             ->where('uid', $uid)
             ->where('status', 'SUCCESS')
@@ -1371,6 +1428,7 @@ class EventDetail extends Component
 
     public function openEditTransactionModal(string $uid): void
     {
+        $this->authorizeAdminAction();
         $cart = $this->authorizedTransactionQuery()
             ->with(['users', 'cashBuyer'])
             ->where('uid', $uid)
@@ -1402,6 +1460,7 @@ class EventDetail extends Component
 
     public function updateTransaction(): void
     {
+        $this->authorizeAdminAction();
         if (! filled($this->editingTransactionUid)) {
             session()->flash('error', 'Transaksi tidak ditemukan pada event ini.');
 
@@ -1665,6 +1724,7 @@ class EventDetail extends Component
 
     public function confirmResendEmail($uid)
     {
+        $this->authorizeAdminAction();
         $this->resendEmailUid = $uid;
         $this->dispatch('open-modal', name: 'resend-email-modal');
     }
@@ -1674,6 +1734,7 @@ class EventDetail extends Component
      */
     public function resendEmail()
     {
+        $this->authorizeAdminAction();
         $uid = $this->resendEmailUid;
         if (! $uid) {
             return;

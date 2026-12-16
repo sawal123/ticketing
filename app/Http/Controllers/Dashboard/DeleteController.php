@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
 use App\Models\Agreement;
+use App\Models\Cart;
 use App\Models\Contact;
 use App\Models\Event;
 use App\Models\Harga;
@@ -19,6 +20,7 @@ use App\Services\Tickets\TicketReservationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class DeleteController extends Controller
@@ -27,7 +29,8 @@ class DeleteController extends Controller
 
     public function deleteTalent($id)
     {
-        $talent = Talent::where('uid', $id)->first();
+        $this->ensureAdmin();
+        $talent = Talent::where('uid', $id)->firstOrFail();
         $talent->delete();
 
         return redirect()->back()->with('hapus', 'Talent Berhasil dihapus');
@@ -82,7 +85,8 @@ class DeleteController extends Controller
 
     public function deleteSlide($uid)
     {
-        $slide = Slider::where('uid', $uid)->first();
+        $this->ensureAdmin();
+        $slide = Slider::where('uid', $uid)->firstOrFail();
         $this->images->delete('slide', $slide->gambar);
         $slide->delete();
 
@@ -143,7 +147,25 @@ class DeleteController extends Controller
 
     public function deleteHarga($uid)
     {
-        $harga = Harga::where('id', $uid)->first();
+        $this->ensureAdmin();
+        $harga = Harga::where('id', $uid)->firstOrFail();
+
+        $hasBlockingCarts = $harga->hargaCarts()
+            ->whereHas('cart', function ($query) {
+                $query->whereIn('status', [
+                    Cart::STATUS_SUCCESS,
+                    Cart::STATUS_PENDING,
+                    Cart::STATUS_RESERVED,
+                    Cart::STATUS_PAYMENT_REVIEW,
+                    Cart::STATUS_UNPAID,
+                ]);
+            })
+            ->exists();
+
+        if ($hasBlockingCarts) {
+            return redirect()->back()->with('error', 'Tiket tidak dapat dihapus karena masih memiliki transaksi atau reservasi aktif.');
+        }
+
         $harga->delete();
 
         return redirect()->back()->with('deleteHarga', 'Harga Berhasil Dihapus');
@@ -151,7 +173,8 @@ class DeleteController extends Controller
 
     public function deleteTerm($uid)
     {
-        $term = Term::where('uid', $uid)->first();
+        $this->ensureAdmin();
+        $term = Term::where('uid', $uid)->firstOrFail();
         $term->delete();
 
         return redirect()->back()->with('deleteTerm', 'Term Berhasil Dihapus');
@@ -159,8 +182,20 @@ class DeleteController extends Controller
 
     public function deleteUser($uid)
     {
-        $user = User::where('uid', $uid)->first();
-        // dd($user);
+        $this->ensureAdmin();
+        $user = User::where('uid', $uid)->firstOrFail();
+
+        if ($user->id === Auth::id()) {
+            return redirect()->back()->with('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
+        }
+
+        if ($user->role === 'penyewa' && Event::where('user_uid', $user->uid)->exists()) {
+            return redirect()->back()->with('error', 'Penyewa tidak dapat dihapus karena masih memiliki event.');
+        }
+
+        if (Schema::hasTable('personal_access_tokens')) {
+            $user->tokens()->delete();
+        }
         $this->images->delete('user', $user->gambar);
         $user->delete();
 
@@ -169,7 +204,8 @@ class DeleteController extends Controller
 
     public function deleteVoucher($uid)
     {
-        $voucher = Voucher::where('uid', $uid)->first();
+        $this->ensureAdmin();
+        $voucher = Voucher::where('uid', $uid)->firstOrFail();
         $voucher->delete();
 
         return redirect()->back()->with('deleteVoucher', 'Voucher Berhasil Dihapus');
@@ -177,8 +213,13 @@ class DeleteController extends Controller
 
     public function deletePenarikan($uid)
     {
-        // dd($uid);
-        $penarikan = Penarikan::where('uid', $uid)->first();
+        $this->ensureAdmin();
+        $penarikan = Penarikan::where('uid', $uid)->firstOrFail();
+
+        if (strtoupper((string) $penarikan->status) !== Penarikan::STATUS_PENDING) {
+            return redirect()->back()->with('error', 'Hanya penarikan berstatus pending yang dapat dihapus.');
+        }
+
         $penarikan->delete();
 
         return redirect()->back()->with('delete', 'Data berhasil dihapus');
@@ -186,11 +227,16 @@ class DeleteController extends Controller
 
     public function deleteContact($id)
     {
-        // dd($uid);
-        $contact = Contact::where('id', $id)->first();
+        $this->ensureAdmin();
+        $contact = Contact::where('id', $id)->firstOrFail();
         $this->images->delete('sosmed', $contact->icon);
         $contact->delete();
 
         return redirect()->back()->with('delete', 'Data berhasil dihapus');
+    }
+
+    private function ensureAdmin(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
     }
 }

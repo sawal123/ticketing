@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Models\ActivityLog;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 use Livewire\WithPagination;
 
@@ -15,6 +16,11 @@ class MonitoringIndex extends Component
     public $filterAction = 'all';
     public $filterImpact = 'all';
 
+    public function mount(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
+    }
+
     public function updated($propertyName)
     {
         if (in_array($propertyName, ['search', 'filterRole', 'filterAction', 'filterImpact'])) {
@@ -24,6 +30,7 @@ class MonitoringIndex extends Component
 
     public function render()
     {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
         $baseQuery = ActivityLog::with('user')
             ->whereHas('user', function ($query) {
                 $query->whereIn('role', ['user', 'penyewa', 'staff']);

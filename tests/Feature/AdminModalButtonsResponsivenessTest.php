@@ -10,6 +10,7 @@ use App\Models\Category;
 use App\Models\Fasilitas;
 use App\Models\Slider;
 use App\Models\Term;
+use App\Models\User;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -31,6 +32,15 @@ class AdminModalButtonsResponsivenessTest extends TestCase
         DB::reconnect('sqlite');
 
         $this->createSchema();
+
+        $admin = User::forceCreate([
+            'uid' => (string) Str::uuid(),
+            'name' => 'Admin Test',
+            'email' => 'admin-modal@example.test',
+            'password' => bcrypt('password'),
+            'role' => 'admin',
+        ]);
+        $this->actingAs($admin);
     }
 
     public function test_slider_index_renders_confirm_delete_button_and_alpine_modal_triggers_and_deletes_record(): void
@@ -115,6 +125,17 @@ class AdminModalButtonsResponsivenessTest extends TestCase
 
     private function createSchema(): void
     {
+        Schema::create('users', function ($table) {
+            $table->id();
+            $table->string('uid')->unique();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->string('password');
+            $table->string('role')->default('user');
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
         Schema::create('sliders', function ($table) {
             $table->id();
             $table->string('uid')->unique();

@@ -7,6 +7,7 @@ use App\Models\Cart;
 use App\Models\Cash;
 use App\Models\Event;
 use App\Models\User;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -47,6 +48,11 @@ class UserIndex extends Component
 
     protected $queryString = ['search', 'activeTab'];
 
+    public function mount(): void
+    {
+        $this->ensureAdmin();
+    }
+
     public function updatedSearch()
     {
         $this->resetPage();
@@ -54,12 +60,14 @@ class UserIndex extends Component
 
     public function setTab($tab)
     {
-        $this->activeTab = $tab;
+        $this->ensureAdmin();
+        $this->activeTab = in_array($tab, ['user', 'penyewa', 'admin', 'staff', 'cashes', 'guest'], true) ? $tab : 'user';
         $this->resetPage();
     }
 
     public function openCreateModal()
     {
+        $this->ensureAdmin();
         $this->resetFields();
         $this->dispatch('open-modal', name: 'user-modal');
     }
@@ -77,6 +85,7 @@ class UserIndex extends Component
 
     public function edit($id)
     {
+        $this->ensureAdmin();
         $this->resetFields();
         $this->editingId = $id;
 
@@ -105,6 +114,9 @@ class UserIndex extends Component
 
     public function save()
     {
+        $this->ensureAdmin();
+        $this->email = Str::lower(trim((string) $this->email));
+
         $rules = [
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255',
@@ -112,17 +124,24 @@ class UserIndex extends Component
         ];
 
         if (! in_array($this->activeTab, ['cashes', 'guest'], true)) {
-            $rules['role'] = 'required|in:user,admin,penyewa';
+            $editingUser = $this->editingId ? User::findOrFail($this->editingId) : null;
+            $allowedRoles = $editingUser && $editingUser->role === 'staff'
+                ? 'user,admin,penyewa,staff'
+                : 'user,admin,penyewa';
+
+            $rules['role'] = 'required|in:'.$allowedRoles;
             $rules['email'] .= '|unique:users,email,'.$this->editingId.',id';
 
             if (! $this->editingId) {
-                $rules['password'] = 'required|min:6';
+                $rules['password'] = ['required', 'string', 'min:8', 'regex:/^(?=.*[A-Za-z])(?=.*\d).+$/'];
             } else {
-                $rules['password'] = 'nullable|min:6';
+                $rules['password'] = ['nullable', 'string', 'min:8', 'regex:/^(?=.*[A-Za-z])(?=.*\d).+$/'];
             }
         }
 
-        $this->validate($rules);
+        $this->validate($rules, [
+            'password.regex' => 'Password harus mengandung huruf dan angka.',
+        ]);
 
         if ($this->activeTab === 'cashes') {
             $data = [
@@ -132,7 +151,7 @@ class UserIndex extends Component
             ];
 
             if ($this->editingId) {
-                Cash::find($this->editingId)->update($data);
+                Cash::findOrFail($this->editingId)->update($data);
             } else {
                 $data['uid'] = (string) Str::uuid();
                 Cash::create($data);
@@ -166,8 +185,14 @@ class UserIndex extends Component
             }
 
             if ($this->editingId) {
-                $user = User::find($this->editingId);
+                $user = User::findOrFail($this->editingId);
                 $oldRole = $user->role;
+
+                if ($user->id === Auth::id() && $this->role !== 'admin') {
+                    $this->addError('role', 'Anda tidak dapat menurunkan role akun admin Anda sendiri.');
+
+                    return;
+                }
 
                 if ($oldRole === 'penyewa' && $this->role !== 'penyewa' && $this->userHasEvents($user->uid)) {
                     $this->addError(
@@ -206,12 +231,14 @@ class UserIndex extends Component
 
     public function confirmDelete($id)
     {
+        $this->ensureAdmin();
         $this->deletingId = $id;
         $this->dispatch('open-modal', name: 'delete-user-modal');
     }
 
     public function openHistory($id)
     {
+        $this->ensureAdmin();
         $this->historyUser = null;
         $this->historyItems = [];
 
@@ -249,11 +276,21 @@ class UserIndex extends Component
 
     public function delete()
     {
+        $this->ensureAdmin();
+
         if ($this->deletingId) {
             if ($this->activeTab === 'cashes') {
                 Cash::findOrFail($this->deletingId)->delete();
             } else {
                 $user = User::findOrFail($this->deletingId);
+
+                if ($user->id === Auth::id()) {
+                    session()->flash('error', 'Anda tidak dapat menghapus akun Anda sendiri.');
+                    $this->dispatch('close-modal', name: 'delete-user-modal');
+                    $this->deletingId = null;
+
+                    return;
+                }
 
                 if ($user->role === 'penyewa' && $this->userHasEvents($user->uid)) {
                     session()->flash('error', 'Penyewa tidak dapat dihapus karena masih memiliki event.');
@@ -263,12 +300,20 @@ class UserIndex extends Component
                     return;
                 }
 
+                if (Schema::hasTable('personal_access_tokens')) {
+                    $user->tokens()->delete();
+                }
                 $user->delete();
             }
             $this->dispatch('close-modal', name: 'delete-user-modal');
             $this->deletingId = null;
             session()->flash('message', 'Data berhasil dihapus.');
         }
+    }
+
+    private function ensureAdmin(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
     }
 
     private function userHasEvents(string $uid): bool
@@ -282,7 +327,7 @@ class UserIndex extends Component
             return 'Localhost';
         }
         try {
-            $response = Http::get("http://ip-api.com/json/{$ip}?fields=city,country");
+            $response = Http::timeout(2)->get("https://ip-api.com/json/{$ip}?fields=city,country");
             if ($response->successful()) {
                 $data = $response->json();
 
@@ -311,27 +356,34 @@ class UserIndex extends Component
     public function render()
     {
         if ($this->activeTab === 'cashes') {
-            // Group by email, take the latest record for each email
-            $latestIds = Cash::selectRaw('MAX(id) as id')->groupBy('email')->pluck('id');
-            $query = Cash::whereIn('id', $latestIds);
+            $latestCashes = Cash::query()
+                ->selectRaw('MAX(id) as latest_id')
+                ->groupBy('email');
+
+            $query = Cash::query()
+                ->select('cashes.*')
+                ->joinSub($latestCashes, 'latest_cashes', function ($join) {
+                    $join->on('cashes.id', '=', 'latest_cashes.latest_id');
+                });
         } elseif ($this->activeTab === 'guest') {
-            $latestIds = $this->nonCashGuestCartQuery()
+            $latestGuests = $this->nonCashGuestCartQuery()
                 ->whereNotNull('ticket_recipient_email')
                 ->where('ticket_recipient_email', '!=', '')
-                ->selectRaw('MAX(id) as id')
-                ->groupBy('ticket_recipient_email')
-                ->pluck('id');
+                ->selectRaw('MAX(id) as latest_id')
+                ->groupBy('ticket_recipient_email');
 
             $query = Cart::query()
                 ->select([
-                    'id',
-                    'uid',
-                    DB::raw("COALESCE(NULLIF(ticket_holder_name, ''), 'Guest') as name"),
-                    'ticket_recipient_email as email',
-                    'ticket_holder_phone as nomor',
-                    'created_at',
+                    'carts.id',
+                    'carts.uid',
+                    DB::raw("COALESCE(NULLIF(carts.ticket_holder_name, ''), 'Guest') as name"),
+                    'carts.ticket_recipient_email as email',
+                    'carts.ticket_holder_phone as nomor',
+                    'carts.created_at',
                 ])
-                ->whereIn('id', $latestIds);
+                ->joinSub($latestGuests, 'latest_guests', function ($join) {
+                    $join->on('carts.id', '=', 'latest_guests.latest_id');
+                });
         } else {
             $query = User::where('role', $this->activeTab);
         }

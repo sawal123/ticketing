@@ -4,6 +4,7 @@ namespace App\Livewire\Admin;
 
 use App\Models\Fasilitas;
 use App\Services\SecureImageStorage;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -35,6 +36,11 @@ class FasilitasIndex extends Component
         ];
     }
 
+    public function mount(): void
+    {
+        $this->ensureAdmin();
+    }
+
     public function resetForm()
     {
         $this->reset(['fasilitas_id', 'name', 'icon', 'icon_file', 'isEditMode']);
@@ -42,6 +48,7 @@ class FasilitasIndex extends Component
 
     public function openCreateModal()
     {
+        $this->ensureAdmin();
         $this->resetForm();
         $this->isEditMode = false;
         $this->dispatch('open-modal', name: 'fasilitas-modal');
@@ -49,6 +56,7 @@ class FasilitasIndex extends Component
 
     public function openEditModal($id)
     {
+        $this->ensureAdmin();
         $this->resetForm();
         $this->isEditMode = true;
         $fasilitas = Fasilitas::findOrFail($id);
@@ -60,6 +68,7 @@ class FasilitasIndex extends Component
 
     public function save()
     {
+        $this->ensureAdmin();
         $rules = $this->rules();
         if ($this->isEditMode) {
             $rules['name'] = 'required|string|max:255|unique:fasilitas,name,'.$this->fasilitas_id;
@@ -80,7 +89,7 @@ class FasilitasIndex extends Component
         }
 
         if ($this->isEditMode) {
-            Fasilitas::find($this->fasilitas_id)->update($data);
+            Fasilitas::findOrFail($this->fasilitas_id)->update($data);
             session()->flash('success', 'Fasilitas berhasil diperbarui.');
         } else {
             Fasilitas::create($data);
@@ -95,6 +104,7 @@ class FasilitasIndex extends Component
 
     public function confirmDelete($id)
     {
+        $this->ensureAdmin();
         // Check if being used by any event in event_fasilitas pivot table
         $count = DB::table('event_fasilitas')->where('fasilitas_id', $id)->count();
 
@@ -110,12 +120,33 @@ class FasilitasIndex extends Component
 
     public function delete()
     {
+        $this->ensureAdmin();
+
+        if (! $this->fasilitas_id) {
+            return;
+        }
+
         $fasilitas = Fasilitas::findOrFail($this->fasilitas_id);
+        $count = DB::table('event_fasilitas')->where('fasilitas_id', $fasilitas->id)->count();
+
+        if ($count > 0) {
+            $this->fasilitas_id = null;
+            $this->dispatch('close-modal', name: 'delete-modal');
+            session()->flash('error', "Fasilitas tidak dapat dihapus karena sedang digunakan oleh $count event.");
+
+            return;
+        }
 
         app(SecureImageStorage::class)->delete('fasilitas', $fasilitas->icon);
         $fasilitas->delete();
+        $this->fasilitas_id = null;
         $this->dispatch('close-modal', name: 'delete-modal');
         session()->flash('success', 'Fasilitas berhasil dihapus.');
+    }
+
+    private function ensureAdmin(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
     }
 
     public function render()

@@ -7,6 +7,7 @@ use App\Models\Event;
 use Livewire\Component;
 use Livewire\WithPagination;
 use Livewire\Attributes\Layout;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 
 class CategoryIndex extends Component
@@ -24,6 +25,11 @@ class CategoryIndex extends Component
         'name' => 'required|string|max:255|unique:categories,name',
     ];
 
+    public function mount(): void
+    {
+        $this->ensureAdmin();
+    }
+
     public function resetForm()
     {
         $this->reset(['category_id', 'name', 'isEditMode']);
@@ -31,6 +37,7 @@ class CategoryIndex extends Component
 
     public function openCreateModal()
     {
+        $this->ensureAdmin();
         $this->resetForm();
         $this->isEditMode = false;
         $this->dispatch('open-modal', name: 'category-modal');
@@ -38,6 +45,7 @@ class CategoryIndex extends Component
 
     public function openEditModal($id)
     {
+        $this->ensureAdmin();
         $this->resetForm();
         $this->isEditMode = true;
         $category = Category::findOrFail($id);
@@ -48,9 +56,10 @@ class CategoryIndex extends Component
 
     public function save()
     {
+        $this->ensureAdmin();
         $rules = $this->rules;
         if ($this->isEditMode) {
-            $rules['name'] = 'required|string|max:255|unique:categories,name,' . $this->category_id;
+            $rules['name'] = 'required|string|max:255|unique:categories,name,'.$this->category_id;
         }
 
         $this->validate($rules);
@@ -61,7 +70,7 @@ class CategoryIndex extends Component
         ];
 
         if ($this->isEditMode) {
-            Category::find($this->category_id)->update($data);
+            Category::findOrFail($this->category_id)->update($data);
             session()->flash('success', 'Kategori berhasil diperbarui.');
         } else {
             Category::create($data);
@@ -74,11 +83,13 @@ class CategoryIndex extends Component
 
     public function confirmDelete($id)
     {
+        $this->ensureAdmin();
         // Check if being used by any event
         $count = Event::where('category_id', $id)->count();
 
         if ($count > 0) {
             session()->flash('error', "Kategori tidak dapat dihapus karena sedang digunakan oleh $count event.");
+
             return;
         }
 
@@ -88,20 +99,44 @@ class CategoryIndex extends Component
 
     public function delete()
     {
-        Category::findOrFail($this->category_id)->delete();
+        $this->ensureAdmin();
+
+        if (! $this->category_id) {
+            return;
+        }
+
+        $category = Category::findOrFail($this->category_id);
+        $count = Event::where('category_id', $category->id)->count();
+
+        if ($count > 0) {
+            $this->category_id = null;
+            $this->dispatch('close-modal', name: 'delete-modal');
+            session()->flash('error', "Kategori tidak dapat dihapus karena sedang digunakan oleh $count event.");
+
+            return;
+        }
+
+        $category->delete();
+        $this->category_id = null;
         $this->dispatch('close-modal', name: 'delete-modal');
         session()->flash('success', 'Kategori berhasil dihapus.');
     }
 
     public function render()
     {
-        $categories = Category::where('name', 'like', '%' . $this->search . '%')
+        $this->ensureAdmin();
+        $categories = Category::where('name', 'like', '%'.$this->search.'%')
             ->withCount('events')
             ->latest()
             ->paginate(10);
 
         return view('livewire.admin.category-index', [
-            'categories' => $categories
+            'categories' => $categories,
         ]);
+    }
+
+    private function ensureAdmin(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
     }
 }

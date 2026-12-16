@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Models\Term;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -22,6 +23,11 @@ class TermIndex extends Component
         'term' => 'required|string',
     ];
 
+    public function mount(): void
+    {
+        $this->ensureAdmin();
+    }
+
     public function resetFields()
     {
         $this->title = '';
@@ -33,12 +39,14 @@ class TermIndex extends Component
 
     public function create()
     {
+        $this->ensureAdmin();
         $this->resetFields();
         $this->dispatch('open-modal', name: 'term-modal');
     }
 
     public function save()
     {
+        $this->ensureAdmin();
         $this->validate();
 
         if ($this->isEdit) {
@@ -64,6 +72,7 @@ class TermIndex extends Component
 
     public function edit($uid)
     {
+        $this->ensureAdmin();
         $this->resetFields();
         $item = Term::where('uid', $uid)->firstOrFail();
         $this->selectedUid = $uid;
@@ -75,25 +84,39 @@ class TermIndex extends Component
 
     public function confirmDelete($uid)
     {
+        $this->ensureAdmin();
         $this->selectedUid = $uid;
         $this->dispatch('open-modal', name: 'delete-modal');
     }
 
     public function delete()
     {
-        Term::where('uid', $this->selectedUid)->delete();
+        $this->ensureAdmin();
+
+        if (! $this->selectedUid) {
+            return;
+        }
+
+        Term::where('uid', $this->selectedUid)->firstOrFail()->delete();
+        $this->selectedUid = null;
         $this->dispatch('close-modal', name: 'delete-modal');
         session()->flash('success', 'Term and Condition berhasil dihapus.');
     }
 
     public function render()
     {
-        $terms = Term::where('title', 'like', '%' . $this->search . '%')
+        $this->ensureAdmin();
+        $terms = Term::where('title', 'like', '%'.$this->search.'%')
             ->latest()
             ->paginate(10);
 
         return view('livewire.admin.term-index', [
-            'terms' => $terms
+            'terms' => $terms,
         ])->layout('admin.layout', ['title' => 'Terms & Conditions']);
+    }
+
+    private function ensureAdmin(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
     }
 }
