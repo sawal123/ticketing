@@ -5,10 +5,10 @@
     <meta charset="UTF-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="keywords" content="{{ $seo[0]->keyword }}">
-    <meta name="description" content="{{ $seo[0]->description }}">
+    <meta name="keywords" content="{{ $seo[0]->keyword ?? '' }}">
+    <meta name="description" content="{{ $seo[0]->description ?? '' }}">
     @stack('meta')
-    <title>@yield('title', 'GOTIK ' . $title)</title>
+    <title>@yield('title', 'GOTIK ' . ($title ?? ''))</title>
     <link rel="shortcut icon" href="{{ asset('storage/icon/' . ($logo[0]->icon ?? '')) }}" type="image/x-icon">
 
     <script>

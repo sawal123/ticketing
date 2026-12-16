@@ -4,7 +4,7 @@
         <div class="search-header-bar">
             <h1>Hasil Pencarian Event</h1>
             <p>
-                Menampilkan {{ count($event) }} event
+                Menampilkan {{ $event instanceof \Illuminate\Pagination\AbstractPaginator ? $event->total() : count($event) }} event
                 @if (isset($search) && $search)
                     untuk kata kunci <strong>"{{ $search }}"</strong>
                 @endif
@@ -154,6 +154,12 @@
                 </a>
             @endforeach
         </div>
+
+        @if ($event instanceof \Illuminate\Pagination\AbstractPaginator && $event->hasPages())
+            <div class="mt-4 d-flex justify-content-center">
+                {{ $event->links('pagination::bootstrap-5') }}
+            </div>
+        @endif
     @else
         <!-- REDESIGNED EMPTY STATE -->
         <div class="empty-state-card">

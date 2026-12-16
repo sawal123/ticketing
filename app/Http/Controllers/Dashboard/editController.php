@@ -29,6 +29,7 @@ use App\Services\SecureImageStorage;
 use App\Services\Tickets\TicketReservationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
@@ -159,15 +160,26 @@ class editController extends Controller
 
     public function profile()
     {
-        $final = [];
-        //  dd($data);
-        $valueUser = [Auth::user()->name, Auth::user()->email, Auth::user()->nomor, Auth::user()->gambar];
-        $dataUser = User::where('uid', Auth::user()->uid)->first();
-        $provinsi = [];
-        $http = Http::get('https://www.emsifa.com/api-wilayah-indonesia/api/provinces.json');
-        if ($http->successful()) {
-            $provinsi = $http->json();
-            $com = compact('provinsi');
+        $dataUser = User::where('uid', Auth::user()->uid)->firstOrFail();
+        $provinsi = Cache::get('indonesia_provinces_list', []);
+
+        if (! is_array($provinsi) || $provinsi === []) {
+            try {
+                $http = Http::timeout(5)->get('https://www.emsifa.com/api-wilayah-indonesia/api/provinces.json');
+                $decoded = $http->successful() ? $http->json() : [];
+
+                if (is_array($decoded) && $decoded !== []) {
+                    $provinsi = $decoded;
+                    Cache::put('indonesia_provinces_list', $provinsi, now()->addDay());
+                } else {
+                    $provinsi = [];
+                }
+            } catch (\Throwable $e) {
+                Log::warning('Gagal memuat daftar provinsi profil', [
+                    'error' => $e->getMessage(),
+                ]);
+                $provinsi = [];
+            }
         }
 
         return view(
@@ -192,7 +204,7 @@ class editController extends Controller
             'gambar' => SecureImageStorage::rules(),
         ]);
         $validate->validate();
-        $user = User::where('uid', Auth::user()->uid)->first();
+        $user = User::where('uid', Auth::user()->uid)->firstOrFail();
         $user->name = $request->input('name');
         $user->nomor = $request->input('nomor') ?? '';
         $user->gender = $request->input('gender');

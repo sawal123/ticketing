@@ -10,6 +10,8 @@ use App\Models\User;
 use App\Services\Tickets\GateTokenService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class BarcodeController extends Controller
@@ -34,11 +36,22 @@ class BarcodeController extends Controller
             'password' => ['required'],
         ]);
 
+        $rateLimitKey = 'barcode-login:'.sha1(Str::lower(trim((string) $credentials['email'])).'|'.$request->ip());
+
+        if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
+            return back()
+                ->withInput($request->only('email'))
+                ->with('error', 'Terlalu banyak percobaan login. Silakan coba lagi beberapa saat.');
+        }
+
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
+            RateLimiter::clear($rateLimitKey);
             $request->session()->regenerate();
 
             return redirect()->route('barcode.generate', ['data' => $data]);
         }
+
+        RateLimiter::hit($rateLimitKey, 60);
 
         return back()
             ->withInput($request->only('email'))
@@ -88,7 +101,16 @@ class BarcodeController extends Controller
         if ($cart->payment_type === 'cash') {
             $user = Cash::where('uid', $cart->uid)->first();
         } else {
-            $user = User::where('uid', $cart->user_uid)->first();
+            $user = filled($cart->user_uid)
+                ? User::where('uid', $cart->user_uid)->first()
+                : null;
+
+            if (! $user) {
+                $user = (object) [
+                    'name' => $cart->buyerName(),
+                    'email' => $cart->buyerEmail(),
+                ];
+            }
         }
 
         return response()->view('barcode', [

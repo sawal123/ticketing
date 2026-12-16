@@ -113,7 +113,6 @@ class BuyTicketController extends Controller
 
     protected function renderCheckout(Request $request, string $uid, CartOwnershipService $ownershipService)
     {
-        error_reporting(0);
         $cart = $ownershipService->findOwnedCart($request, $uid);
         if ($cart == null) {
             return redirect('/');

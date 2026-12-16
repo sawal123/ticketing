@@ -92,14 +92,20 @@
                         <div class="tx-actions">
 
                             {{-- BUTTON BAYAR --}}
-                            @if ($item->status === 'UNPAID')
-                                <a href="{{ url('/payment/' . $item->uid) }}" class="btn-pay">
+                            @if (
+                                in_array(strtoupper((string) $item->status), [
+                                    \App\Models\Cart::STATUS_UNPAID,
+                                    \App\Models\Cart::STATUS_RESERVED,
+                                    \App\Models\Cart::STATUS_PENDING,
+                                ], true) && ($item->expires_at === null || $item->expires_at->isFuture())
+                            )
+                                <a href="{{ $item->detail_url ?? url('/detail-ticket/' . $item->uid . '/' . Auth::user()->uid) }}" class="btn-pay">
                                     Bayar
                                 </a>
                             @endif
 
                             {{-- DETAIL --}}
-                            <a href="{{ url('/detail-ticket/' . $item->uid . '/' . Auth::user()->uid) }}"
+                            <a href="{{ $item->detail_url ?? url('/detail-ticket/' . $item->uid . '/' . Auth::user()->uid) }}"
                                 class="btn-detail">
                                 Detail
                             </a>
@@ -154,11 +160,17 @@
         function applyFilter() {
             const cards = document.querySelectorAll('.tx-card');
             let visible = 0;
+            const statusMatches = {
+                all: () => true,
+                paid: (status) => status === 'success' || status === 'paid',
+                unpaid: (status) => status === 'unpaid' || status === 'reserved',
+                pending: (status) => status === 'pending',
+            };
+            const matcher = statusMatches[currentFilter] || statusMatches.all;
 
             cards.forEach(card => {
-                const cardStatus = card.dataset.status;
-
-                const show = currentFilter === 'all' || cardStatus === currentFilter;
+                const cardStatus = card.dataset.status || '';
+                const show = matcher(cardStatus);
 
                 if (show) {
                     card.style.display = '';
@@ -206,7 +218,7 @@
         document.addEventListener('DOMContentLoaded', function() {
             applyFilter(); // initial load
 
-            // Session Success Handler
+            // Session Success / Error Handler
             @if (session('deleteList') || session('delete') || session('success'))
                 const isLight = document.documentElement.getAttribute('data-theme') === 'light';
                 Swal.fire({
@@ -215,6 +227,15 @@
                     text: "{{ session('deleteList') ?? (session('delete') ?? session('success')) }}",
                     showConfirmButton: false,
                     timer: 2000,
+                    background: isLight ? '#ffffff' : '#1a1625',
+                    color: isLight ? '#171324' : '#ffffff'
+                });
+            @elseif (session('error'))
+                const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Gagal',
+                    text: @js(session('error')),
                     background: isLight ? '#ffffff' : '#1a1625',
                     color: isLight ? '#171324' : '#ffffff'
                 });

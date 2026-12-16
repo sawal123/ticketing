@@ -56,7 +56,7 @@
         <a href="{{ url('/') }}" class="logo">
             <span class="t">
                 <img
-                    src="{{ asset('storage/logo/' . $logo[0]->logo) }}"
+                    src="{{ asset('storage/logo/' . ($logo[0]->logo ?? '')) }}"
                     style="width: 100px"
                     alt="Logo GoTik"
                 >
@@ -66,7 +66,7 @@
         <p>Platform tiket konser dan event terpercaya di Indonesia. Pembayaran online lebih gampang.</p>
 
         <div style="display: flex; gap: 8px; align-items: center;">
-            @foreach ($contact as $item)
+            @foreach (($contact ?? []) as $item)
                 <a href="{{ $item->link }}" target="_blank" rel="noopener noreferrer">
                     <img
                         width="16"
