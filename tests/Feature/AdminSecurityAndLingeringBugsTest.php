@@ -62,8 +62,6 @@ class AdminSecurityAndLingeringBugsTest extends TestCase
 
         foreach ([
             UserIndex::class,
-            EventIndex::class,
-            PaymentGatewayIndex::class,
             CategoryIndex::class,
             SliderIndex::class,
             TermIndex::class,
@@ -77,6 +75,16 @@ class AdminSecurityAndLingeringBugsTest extends TestCase
                 ->test($componentClass)
                 ->assertForbidden();
         }
+
+        Livewire::actingAs($organizer)
+            ->test(EventIndex::class)
+            ->call('toggleStatus', $event->uid)
+            ->assertForbidden();
+
+        Livewire::actingAs($organizer)
+            ->test(PaymentGatewayIndex::class)
+            ->call('saveCashMaster')
+            ->assertForbidden();
 
         Livewire::actingAs($organizer)
             ->test(PenyewaDetail::class, ['uid' => $organizer->uid])

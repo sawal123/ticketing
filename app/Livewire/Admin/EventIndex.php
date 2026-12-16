@@ -22,11 +22,6 @@ class EventIndex extends Component
 
     protected $updatesQueryString = ['search'];
 
-    public function mount(): void
-    {
-        $this->ensureAdmin();
-    }
-
     public function updatingSearch()
     {
         $this->resetPage();

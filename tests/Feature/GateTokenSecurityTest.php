@@ -548,6 +548,7 @@ class GateTokenSecurityTest extends TestCase
     public function test_admin_manual_resend_online_queues_resend_job(): void
     {
         Queue::fake();
+        $this->actingAs($this->user(['role' => 'admin']));
         [$owner, $event, $buyer, $cart] = $this->ticket();
         $this->tokens->issue($cart);
 
@@ -564,6 +565,7 @@ class GateTokenSecurityTest extends TestCase
     public function test_admin_cannot_resend_scanned_online_success_ticket_without_issuing_credentials(): void
     {
         Queue::fake();
+        $this->actingAs($this->user(['role' => 'admin']));
         [$owner, $event, $buyer, $cart] = $this->ticket(cartAttributes: [
             'scanned_at' => now(),
         ]);
@@ -585,6 +587,7 @@ class GateTokenSecurityTest extends TestCase
     public function test_admin_cannot_resend_confirmed_online_ticket_and_does_not_rotate_or_backfill(): void
     {
         Queue::fake();
+        $this->actingAs($this->user(['role' => 'admin']));
         [$owner, $event, $buyer, $cart] = $this->ticket();
         $token = $this->tokens->issue($cart);
         $cart->forceFill([
@@ -729,6 +732,7 @@ class GateTokenSecurityTest extends TestCase
     public function test_admin_manual_resend_cash_queues_resend_job(): void
     {
         Queue::fake();
+        $this->actingAs($this->user(['role' => 'admin']));
         [$owner, $event, $buyer, $cart] = $this->ticket();
         $cart->update(['payment_type' => 'cash']);
         Cash::create([
@@ -753,6 +757,7 @@ class GateTokenSecurityTest extends TestCase
     public function test_admin_manual_resend_online_with_invalid_snapshot_recipient_does_not_queue(): void
     {
         Queue::fake();
+        $this->actingAs($this->user(['role' => 'admin']));
         [$owner, $event, $buyer, $cart] = $this->ticket(cartAttributes: [
             'ticket_holder_name' => 'Broken Holder',
             'ticket_recipient_email' => 'invalid-email',
@@ -937,6 +942,7 @@ class GateTokenSecurityTest extends TestCase
     public function test_admin_resend_legacy_online_cart_creates_valid_secure_ticket_url(): void
     {
         Queue::fake();
+        $this->actingAs($this->user(['role' => 'admin']));
         [$owner, $event, $buyer, $cart] = $this->ticket();
 
         $component = app(EventDetail::class);
