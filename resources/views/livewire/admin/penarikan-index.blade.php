@@ -43,6 +43,13 @@
             {{ session('message') }}
         </div>
     @endif
+    @if (session()->has('error'))
+        <div
+            class="mb-4 p-4 bg-rose-50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-700 rounded-xl text-rose-700 dark:text-rose-400 flex items-center gap-2">
+            <i data-lucide="alert-circle" class="w-5 h-5"></i>
+            {{ session('error') }}
+        </div>
+    @endif
 
     <x-admin.table title="Permintaan Penarikan" :headers="['User', 'Jumlah', 'Catatan', 'Status', 'Tanggal Pengajuan', 'Tanggal Disetujui', 'Aksi']" :count="$penarikans->total()">
         @forelse($penarikans as $item)
@@ -96,17 +103,21 @@
                 <td class="px-5 py-4 text-center">
                     <div class="flex items-center justify-center gap-2">
                         @if ($statusNormalized === 'pending')
-                            <x-admin.button wire:click="process('{{ $item->uid }}')"
-                                wire:confirm="Mulai proses permintaan penarikan ini?" variant="secondary" size="sm"
-                                icon="play-circle" class="text-sky-600 dark:text-sky-400">
+                            <x-admin.button type="button"
+                                wire:click="openStatusConfirmModal('{{ $item->uid }}', 'process')"
+                                loadingTarget="openStatusConfirmModal('{{ $item->uid }}', 'process')"
+                                variant="secondary" size="sm" icon="play-circle"
+                                class="text-sky-600 dark:text-sky-400">
                                 Proses
                             </x-admin.button>
                         @endif
 
                         @if ($statusNormalized === 'processing')
-                            <x-admin.button wire:click="complete('{{ $item->uid }}')"
-                                wire:confirm="Tandai permintaan penarikan ini selesai?" variant="secondary"
-                                size="sm" icon="check-circle" class="text-emerald-600 dark:text-emerald-400">
+                            <x-admin.button type="button"
+                                wire:click="openStatusConfirmModal('{{ $item->uid }}', 'complete')"
+                                loadingTarget="openStatusConfirmModal('{{ $item->uid }}', 'complete')"
+                                variant="secondary" size="sm" icon="check-circle"
+                                class="text-emerald-600 dark:text-emerald-400">
                                 Selesaikan
                             </x-admin.button>
                         @endif
@@ -489,6 +500,68 @@
                     </x-admin.button>
                 </div>
             </form>
+        @endif
+    </x-admin.modal>
+
+    <x-admin.modal name="penarikan-status-confirm-modal" title="Konfirmasi Penarikan" icon="check-circle" maxWidth="md"
+        :viewportScroll="true">
+        @if ($confirmAction && $confirmPenarikanSummary)
+            <div class="space-y-5">
+                <div
+                    class="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-900/40">
+                    <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                        <div>
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Penyewa</p>
+                            <p class="mt-1 text-sm font-semibold text-slate-800 dark:text-white">
+                                {{ $confirmPenarikanSummary['penyewa'] ?? '-' }}
+                            </p>
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Status</p>
+                            <p class="mt-1 text-sm font-semibold text-slate-800 dark:text-white">
+                                {{ $confirmPenarikanSummary['status'] ?? '-' }}
+                            </p>
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Nominal</p>
+                            <p class="mt-1 text-sm font-semibold text-slate-800 dark:text-white">
+                                Rp {{ number_format((int) ($confirmPenarikanSummary['amount'] ?? 0), 0, ',', '.') }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                @if ($confirmAction === 'process')
+                    <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                        Mulai proses permintaan penarikan ini? Status akan berubah menjadi <span
+                            class="font-semibold text-sky-600 dark:text-sky-400">PROCESSING</span>.
+                    </p>
+                @else
+                    <p class="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                        Tandai permintaan penarikan ini selesai? Status akan berubah menjadi <span
+                            class="font-semibold text-emerald-600 dark:text-emerald-400">SUCCESS</span> dan invoice akan
+                        langsung tersedia.
+                    </p>
+                    @if (! ($confirmPenarikanSummary['has_transfer_proof'] ?? false))
+                        <div
+                            class="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-700 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+                            Bukti transfer belum diunggah. Pastikan dana sudah ditransfer sebelum menandai selesai.
+                        </div>
+                    @endif
+                @endif
+
+                <div class="flex justify-end gap-3 pt-1">
+                    <x-admin.button type="button" variant="secondary" x-on:click="close()">
+                        Batal
+                    </x-admin.button>
+                    <x-admin.button type="button" wire:click="confirmStatusTransition"
+                        loadingTarget="confirmStatusTransition"
+                        variant="{{ $confirmAction === 'complete' ? 'success' : 'primary' }}"
+                        icon="{{ $confirmAction === 'complete' ? 'check-circle' : 'play-circle' }}">
+                        {{ $confirmAction === 'complete' ? 'Ya, Selesaikan' : 'Ya, Proses' }}
+                    </x-admin.button>
+                </div>
+            </div>
         @endif
     </x-admin.modal>
 </div>
