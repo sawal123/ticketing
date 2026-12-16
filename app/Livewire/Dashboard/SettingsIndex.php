@@ -63,8 +63,6 @@ class SettingsIndex extends Component
 
     public $isEditBank = false;
 
-    public $available_banks = [];
-
     protected $listeners = ['refreshBanks' => 'loadBanks'];
 
     public function mount()
@@ -82,7 +80,6 @@ class SettingsIndex extends Component
         $this->gambar = $user->gambar;
 
         $this->loadBanks();
-        $this->available_banks = BankIndonesia::orderBy('name', 'asc')->get();
     }
 
     public function loadBanks()
@@ -304,6 +301,8 @@ class SettingsIndex extends Component
 
     public function render()
     {
-        return view('livewire.dashboard.settings-index')->layout('layouts.unified');
+        return view('livewire.dashboard.settings-index', [
+            'available_banks' => BankIndonesia::orderBy('name', 'asc')->get(),
+        ])->layout('layouts.unified');
     }
 }

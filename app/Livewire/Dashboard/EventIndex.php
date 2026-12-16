@@ -33,6 +33,9 @@ class EventIndex extends Component
     public function toggleStatus($uid)
     {
         $actor = auth()->user();
+        $isStaff = strtolower((string) $actor?->role) === 'staff';
+        abort_if($isStaff, 403);
+
         $event = $this->ownedEventQuery($uid)->firstOrFail();
 
         if ($event->status === 'active') {
@@ -44,8 +47,7 @@ class EventIndex extends Component
         }
 
         $isAdmin = strtolower((string) $actor?->role) === 'admin';
-        $isOwnerReactivatingConfirmedEvent = strtolower((string) $actor?->role) !== 'staff'
-            && (string) $event->user_uid === (string) $actor?->uid
+        $isOwnerReactivatingConfirmedEvent = (string) $event->user_uid === (string) $actor?->uid
             && $event->konfirmasi !== null;
 
         abort_unless($isAdmin || $isOwnerReactivatingConfirmedEvent, 403);

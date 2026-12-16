@@ -54,6 +54,7 @@ class PenarikanIndex extends Component
 
     public function mount()
     {
+        abort_unless($this->canManageWithdrawals(), 403);
         $this->calculateStats();
     }
 
@@ -80,6 +81,7 @@ class PenarikanIndex extends Component
 
     public function openCreateModal()
     {
+        abort_unless($this->canManageWithdrawals(), 403);
         $this->resetForm();
         $this->isEditMode = false;
         $this->selectedBank = $this->activeBankDetailsFor($this->ownerUid());
@@ -88,6 +90,7 @@ class PenarikanIndex extends Component
 
     public function openEditModal($id)
     {
+        abort_unless($this->canManageWithdrawals(), 403);
         $penarikan = $this->ownedPenarikanQuery()
             ->where('id', $id)
             ->firstOrFail();
@@ -109,6 +112,7 @@ class PenarikanIndex extends Component
 
     public function fillWithdrawAll(): void
     {
+        abort_unless($this->canManageWithdrawals(), 403);
         $ownerId = $this->ownerUid();
         $availableBalance = app(WithdrawalBalanceService::class)->availableBalanceFor($ownerId);
 
@@ -127,6 +131,7 @@ class PenarikanIndex extends Component
 
     public function save()
     {
+        abort_unless($this->canManageWithdrawals(), 403);
         $this->validate();
         $ownerId = $this->ownerUid();
         $amount = (int) $this->amount;
@@ -172,6 +177,15 @@ class PenarikanIndex extends Component
                     ]);
                 }
 
+                $bankSnapshot = $this->bankSnapshotFor($ownerId);
+
+                if (Schema::hasColumn('penarikans', 'bank_name')
+                    && (blank($bankSnapshot['bank_name'] ?? null) || blank($bankSnapshot['bank_account_number'] ?? null))) {
+                    throw ValidationException::withMessages([
+                        'amount' => 'Rekening bank tujuan belum diatur. Silakan tambahkan rekening di Pengaturan terlebih dahulu.',
+                    ]);
+                }
+
                 Penarikan::create([
                     'uid' => (string) Str::uuid(),
                     'uid_user' => $ownerId,
@@ -179,7 +193,7 @@ class PenarikanIndex extends Component
                     'note' => $note,
                     'kwitansi' => $availableBalance,
                     'status' => 'PENDING',
-                ] + $this->bankSnapshotFor($ownerId) + PlatformLegalProfile::ownerBankSnapshotForPenarikan());
+                ] + $bankSnapshot + PlatformLegalProfile::ownerBankSnapshotForPenarikan());
             }, 3);
         } catch (ValidationException $e) {
             throw $e;
@@ -196,6 +210,7 @@ class PenarikanIndex extends Component
 
     public function confirmDelete($id)
     {
+        abort_unless($this->canManageWithdrawals(), 403);
         $penarikan = $this->ownedPenarikanQuery()
             ->where('id', $id)
             ->firstOrFail();
@@ -211,6 +226,8 @@ class PenarikanIndex extends Component
 
     public function delete()
     {
+        abort_unless($this->canManageWithdrawals(), 403);
+
         if (! $this->penarikan_id) {
             return;
         }
@@ -313,6 +330,11 @@ class PenarikanIndex extends Component
             && filled($penarikan->transfer_proof);
     }
 
+    private function canManageWithdrawals(): bool
+    {
+        return in_array(strtolower((string) Auth::user()?->role), ['penyewa', 'admin'], true);
+    }
+
     private function ownerUid(): string
     {
         $user = Auth::user();
@@ -331,24 +353,7 @@ class PenarikanIndex extends Component
             return [];
         }
 
-        $bank = Bank::where(function ($q) use ($uid) {
-            $q->where('uid_user', $uid)
-                ->orWhere('uid', $uid);
-        })->latest()->first();
-
-        if (! $bank) {
-            return [
-                'bank_name' => null,
-                'bank_account_name' => null,
-                'bank_account_number' => null,
-            ];
-        }
-
-        return [
-            'bank_name' => $bank->bank,
-            'bank_account_name' => $bank->nama,
-            'bank_account_number' => $bank->norek,
-        ];
+        return $this->activeBankDetailsFor($uid);
     }
 
     private function activeBankDetailsFor(string $uid): array

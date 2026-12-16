@@ -695,8 +695,13 @@ class EventCreate extends Component
             return true;
         }
 
-        return $existingOrganizerLetter->document_number !== $this->document_number
-            || optional($existingOrganizerLetter->document_date)->format('Y-m-d') !== Carbon::parse($this->document_date)->format('Y-m-d');
+        $existingDate = optional($existingOrganizerLetter->document_date)->format('Y-m-d');
+        $incomingDate = filled($this->document_date)
+            ? Carbon::parse($this->document_date)->format('Y-m-d')
+            : null;
+
+        return (string) ($existingOrganizerLetter->document_number ?? '') !== (string) ($this->document_number ?? '')
+            || $existingDate !== $incomingDate;
     }
 
     private function resolveOrganizerLetterState(?EventDocument $existingOrganizerLetter, bool $newOrganizerLetterStored): array
