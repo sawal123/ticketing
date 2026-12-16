@@ -39,6 +39,13 @@ class PenarikanProcessingWorkflowTest extends TestCase
     public function test_create_withdrawal_yields_pending_without_processing_or_approval_timestamps(): void
     {
         [$tenant, $event] = $this->tenantWithEvent();
+        Bank::create([
+            'uid' => $tenant->uid,
+            'uid_user' => $tenant->uid,
+            'nama' => $tenant->name,
+            'bank' => 'BCA',
+            'norek' => '1234567890',
+        ]);
         $this->paidOnlineCart($tenant, $event, 150000);
 
         Livewire::actingAs($tenant)

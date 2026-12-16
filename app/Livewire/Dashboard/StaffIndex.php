@@ -129,11 +129,17 @@ class StaffIndex extends Component
 
     public function delete()
     {
+        if (! $this->staff_id) {
+            return;
+        }
+
         $staff = $this->ownedStaffQuery()
             ->whereKey($this->staff_id)
             ->firstOrFail();
 
+        $staff->tokens()->delete();
         $staff->delete();
+        $this->staff_id = null;
         session()->flash('success', 'Staff berhasil dihapus.');
 
         $this->dispatch('close-modal', name: 'delete-modal');

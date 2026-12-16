@@ -96,7 +96,7 @@ class PartnerIndex extends Component
         'commission_type' => 'nullable|in:,rupiah,persen',
         'commission_value' => 'nullable|integer|min:0',
         'bank_name' => 'nullable|string|max:100',
-        'bank_account_number' => 'nullable|string|max:50',
+        'bank_account_number' => ['nullable', 'string', 'max:50', 'regex:/^[0-9]+$/'],
         'bank_account_name' => 'nullable|string|max:150',
     ];
 
@@ -204,8 +204,8 @@ class PartnerIndex extends Component
         }
 
         $data = [
-            'name' => $this->name,
-            'email' => $this->email,
+            'name' => trim((string) $this->name),
+            'email' => Str::lower(trim((string) $this->email)),
             'city' => $this->city,
             'alamat' => $this->alamat,
             'hp' => $this->hp,
@@ -316,30 +316,50 @@ class PartnerIndex extends Component
     {
         $partner = $this->ownedPartnerQuery($partnerId)->firstOrFail();
 
-        $query = Cart::where('partner_uid', $partner->uid)
-            ->where('status', Cart::STATUS_SUCCESS)
-            ->where('partner_commission_amount', '>', 0)
-            ->where(function ($q) {
-                $q->where('partner_commission_settled', false)
-                    ->orWhereNull('partner_commission_settled');
-            });
+        $updatedCount = DB::transaction(function () use ($partner, $reference) {
+            $carts = Cart::where('partner_uid', $partner->uid)
+                ->where('status', Cart::STATUS_SUCCESS)
+                ->where('partner_commission_amount', '>', 0)
+                ->where(function ($q) {
+                    $q->where('partner_commission_settled', false)
+                        ->orWhereNull('partner_commission_settled');
+                })
+                ->lockForUpdate()
+                ->get();
 
-        $count = $query->count();
-        if ($count === 0) {
+            if ($carts->isEmpty()) {
+                return 0;
+            }
+
+            $trimmedRef = filled($reference) ? trim($reference) : null;
+            $settledAt = now();
+            $actorUid = auth()->user()->uid;
+
+            foreach ($carts as $cart) {
+                $update = [
+                    'partner_commission_settled' => true,
+                    'partner_commission_settled_at' => $settledAt,
+                    'partner_commission_settled_by' => $actorUid,
+                ];
+
+                if ($trimmedRef !== null) {
+                    $update['partner_payout_reference'] = $trimmedRef;
+                }
+
+                $cart->update($update);
+            }
+
+            return $carts->count();
+        }, 3);
+
+        if ($updatedCount === 0) {
             session()->flash('error', 'Tidak ada komisi yang menunggu pembayaran.');
 
             return;
         }
 
-        $query->update([
-            'partner_commission_settled' => true,
-            'partner_commission_settled_at' => now(),
-            'partner_commission_settled_by' => auth()->user()->uid,
-            'partner_payout_reference' => filled($reference) ? trim($reference) : null,
-        ]);
-
         $this->openTransactionsModal($partner->id);
-        session()->flash('success', "Sebanyak {$count} komisi transaksi berhasil ditandai Lunas.");
+        session()->flash('success', "Sebanyak {$updatedCount} komisi transaksi berhasil ditandai Lunas.");
     }
 
     public function markCommissionUnpaid(string $cartUid)

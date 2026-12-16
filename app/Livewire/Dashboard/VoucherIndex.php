@@ -3,8 +3,12 @@
 namespace App\Livewire\Dashboard;
 
 use App\Models\Cart;
+use App\Models\CartVoucher;
 use App\Models\Event;
+use App\Models\HargaCart;
 use App\Models\Voucher;
+use App\Models\VoucherReservation;
+use App\Models\VoucherUsage;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
@@ -239,7 +243,32 @@ class VoucherIndex extends Component
 
     public function delete()
     {
-        $this->ownedVoucherQuery($this->voucher_id)->firstOrFail()->delete();
+        if (! $this->voucher_id) {
+            return;
+        }
+
+        $voucher = $this->ownedVoucherQuery($this->voucher_id)->firstOrFail();
+
+        $hasUsage = (int) $voucher->digunakan > 0
+            || (Schema::hasTable('cart_vouchers') && CartVoucher::where('uid_vouchers', $voucher->uid)->exists())
+            || (Schema::hasTable('voucher_usages') && VoucherUsage::where('voucher_id', $voucher->id)->exists())
+            || (Schema::hasTable('voucher_reservations')
+                && VoucherReservation::where('voucher_id', $voucher->id)->where('status', 'reserved')->exists())
+            || (Schema::hasTable('harga_carts')
+                && HargaCart::where('event_uid', $voucher->event_uid)
+                    ->where('voucher', $voucher->code)
+                    ->exists());
+
+        if ($hasUsage) {
+            $this->voucher_id = null;
+            $this->dispatch('close-modal', name: 'delete-modal');
+            session()->flash('error', 'Voucher tidak dapat dihapus karena sudah pernah digunakan atau sedang direservasi.');
+
+            return;
+        }
+
+        $voucher->delete();
+        $this->voucher_id = null;
         $this->dispatch('close-modal', name: 'delete-modal');
         session()->flash('success', 'Voucher berhasil dihapus.');
     }
@@ -258,6 +287,7 @@ class VoucherIndex extends Component
                 $q->with('masterHarga');
             }])
             ->latest()
+            ->limit(100)
             ->get();
 
         $this->dispatch('open-modal', name: 'transaction-modal');

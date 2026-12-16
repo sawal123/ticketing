@@ -581,7 +581,12 @@ class DemoIndex extends Component
             throw $e;
         } catch (Throwable $e) {
             $this->loadAvailableTickets();
-            $errorMessage = 'Gagal: '.$e->getMessage();
+            Log::error('Gagal memproses checkout cash POS.', [
+                'event_uid' => $this->selectedEventId,
+                'user_uid' => auth()->user()?->uid,
+                'error' => $e->getMessage(),
+            ]);
+            $errorMessage = 'Terjadi kesalahan saat memproses transaksi cash. Silakan coba lagi.';
             session()->flash('error', $errorMessage);
             $this->dispatch('pos-checkout-error', message: $errorMessage);
         }
@@ -608,6 +613,7 @@ class DemoIndex extends Component
         $this->buyerBirthday = null;
         $this->buyerGender = null;
         $this->partnerId = null;
+        $this->voucherCode = '';
         $this->isDirectEntry = false;
         $this->cashTransactionResult = [];
         $this->loadAvailableTickets();
@@ -833,37 +839,58 @@ class DemoIndex extends Component
         $chartCashQty = $last7Days->map(fn ($date) => (int) ($dailyData->has($date) ? $dailyData[$date]->cash_qty : 0))->toArray();
         $chartNonCashQty = $last7Days->map(fn ($date) => (int) ($dailyData->has($date) ? $dailyData[$date]->noncash_qty : 0))->toArray();
 
-        // GENDER & AGE DEMOGRAPHICS
+        // GENDER & AGE DEMOGRAPHICS (aggregated in SQL)
+        $genderExpression = "LOWER(TRIM(COALESCE(CASE WHEN carts.payment_type = 'cash' THEN cashes.gender ELSE users.gender END, '')))";
+        $birthdayExpression = "CASE WHEN carts.payment_type = 'cash' THEN cashes.lahir ELSE users.birthday END";
+
         $demographics = Cart::query()
             ->from('carts')
             ->join('events', 'events.uid', '=', 'carts.event_uid')
             ->leftJoin('users', 'users.uid', '=', 'carts.user_uid')
-            ->leftJoin('cashes', 'cashes.uid', '=', 'carts.uid')
+            ->leftJoin('cashes', function ($join) {
+                $join->on('cashes.uid', '=', 'carts.uid')
+                    ->whereNull('cashes.deleted_at');
+            })
             ->where('carts.status', Cart::STATUS_SUCCESS)
             ->whereNull('carts.deleted_at')
             ->when(! $isAdmin, fn ($query) => $query->where('events.user_uid', $ownerId))
-            ->selectRaw("
-                CASE WHEN carts.payment_type = 'cash' THEN cashes.gender ELSE users.gender END as gender,
-                CASE WHEN carts.payment_type = 'cash' THEN cashes.lahir ELSE users.birthday END as birthday
-            ")
-            ->get()
-            ->map(function ($user) {
-                try {
-                    $user->age = filled($user->birthday) ? Carbon::parse($user->birthday)->age : null;
-                } catch (Throwable) {
-                    $user->age = null;
-                }
-
-                return $user;
-            });
+            ->selectRaw("$genderExpression as gender, $birthdayExpression as birthday, COUNT(*) as aggregate_count")
+            ->groupByRaw("$genderExpression, $birthdayExpression")
+            ->get();
 
         $genderStats = [
-            'pria' => $demographics->where('gender', 'pria')->count(),
-            'wanita' => $demographics->where('gender', 'wanita')->count(),
-            'age_18_25' => $demographics->filter(fn ($item) => $item->age !== null && $item->age >= 18 && $item->age <= 25)->count(),
-            'age_gt_25' => $demographics->filter(fn ($item) => $item->age !== null && $item->age > 25)->count(),
-            'age_lt_18' => $demographics->filter(fn ($item) => $item->age !== null && $item->age < 18)->count(),
+            'pria' => 0,
+            'wanita' => 0,
+            'age_18_25' => 0,
+            'age_gt_25' => 0,
+            'age_lt_18' => 0,
         ];
+
+        foreach ($demographics as $row) {
+            $count = (int) ($row->aggregate_count ?? 0);
+
+            if ($row->gender === 'pria') {
+                $genderStats['pria'] += $count;
+            } elseif ($row->gender === 'wanita') {
+                $genderStats['wanita'] += $count;
+            }
+
+            try {
+                $age = filled($row->birthday) ? Carbon::parse($row->birthday)->age : null;
+            } catch (Throwable) {
+                $age = null;
+            }
+
+            if ($age !== null) {
+                if ($age >= 18 && $age <= 25) {
+                    $genderStats['age_18_25'] += $count;
+                } elseif ($age > 25) {
+                    $genderStats['age_gt_25'] += $count;
+                } else {
+                    $genderStats['age_lt_18'] += $count;
+                }
+            }
+        }
 
         return view('livewire.dashboard.demo-index', [
             'title' => 'Dashboard Overview',
