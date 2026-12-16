@@ -78,6 +78,7 @@ class SecureProfileImageUploadTest extends TestCase
             'shell.php' => UploadedFile::fake()->createWithContent('shell.php', $jpegContents),
             'shell.phtml' => UploadedFile::fake()->createWithContent('shell.phtml', $jpegContents),
             'foto.jpg.php' => UploadedFile::fake()->createWithContent('foto.jpg.php', $jpegContents),
+            'foto.php.jpg' => UploadedFile::fake()->createWithContent('foto.php.jpg', $jpegContents),
             'PHP dengan Content-Type image/jpeg' => UploadedFile::fake()
                 ->createWithContent('payload.jpg', '<?php echo shell_exec($_GET["cmd"]);')
                 ->mimeType('image/jpeg'),

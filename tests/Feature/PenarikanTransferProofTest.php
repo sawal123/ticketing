@@ -283,6 +283,46 @@ class PenarikanTransferProofTest extends TestCase
         Storage::disk('local')->assertExists('private/penarikan-transfer-proofs/' . $penarikan->transfer_proof);
     }
 
+    public function test_admin_can_upload_whatsapp_transfer_proof_with_dots_in_filename(): void
+    {
+        $admin = $this->user(['role' => 'admin', 'email' => 'admin-proof-whatsapp@example.test']);
+        $tenant = $this->user(['role' => 'penyewa', 'email' => 'tenant-proof-whatsapp@example.test']);
+        $penarikan = $this->penarikan($tenant, ['status' => Penarikan::STATUS_PROCESSING]);
+
+        Livewire::actingAs($admin)
+            ->test(AdminPenarikanIndex::class)
+            ->call('openTransferProofModal', $penarikan->uid)
+            ->set('transferProof', UploadedFile::fake()->image('WhatsApp Image 2026-12-15 at 10.49.18.jpeg')->size(300))
+            ->call('saveTransferProof')
+            ->assertHasNoErrors();
+
+        $penarikan->refresh();
+
+        $this->assertNotNull($penarikan->transfer_proof);
+        $this->assertMatchesRegularExpression('/^[a-z0-9-]+\.(webp|jpg)$/i', (string) $penarikan->transfer_proof);
+        Storage::disk('local')->assertExists('private/penarikan-transfer-proofs/'.$penarikan->transfer_proof);
+    }
+
+    public function test_dangerous_double_extension_transfer_proof_is_rejected(): void
+    {
+        $admin = $this->user(['role' => 'admin', 'email' => 'admin-proof-double-ext@example.test']);
+        $tenant = $this->user(['role' => 'penyewa', 'email' => 'tenant-proof-double-ext@example.test']);
+        $penarikan = $this->penarikan($tenant, ['status' => Penarikan::STATUS_PROCESSING]);
+        $jpeg = UploadedFile::fake()->image('source.jpg', 20, 20);
+        $jpegContents = file_get_contents($jpeg->getRealPath());
+
+        foreach (['bukti.php.jpeg', '.jpeg', 'bukti.'] as $unsafeName) {
+            Livewire::actingAs($admin)
+                ->test(AdminPenarikanIndex::class)
+                ->call('openTransferProofModal', $penarikan->uid)
+                ->set('transferProof', UploadedFile::fake()->createWithContent($unsafeName, $jpegContents)->mimeType('image/jpeg'))
+                ->call('saveTransferProof')
+                ->assertHasErrors('transferProof');
+        }
+
+        $this->assertNull($penarikan->fresh()->transfer_proof);
+    }
+
     public function test_owner_and_staff_owner_can_view_transfer_proof_after_success(): void
     {
         $tenant = $this->user(['role' => 'penyewa', 'email' => 'tenant-proof-owner@example.test']);

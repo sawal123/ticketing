@@ -46,17 +46,24 @@ class SecureImageStorage
         $originalName = str_replace('\\', '/', $value->getClientOriginalName());
         $baseName = basename($originalName);
         $segments = explode('.', strtolower($baseName));
+        $extension = end($segments);
 
-        if ($baseName === '' || $baseName !== $originalName || count($segments) !== 2) {
-            return 'Nama file gambar harus memakai satu ekstensi yang aman.';
+        if (
+            $baseName === ''
+            || $baseName !== $originalName
+            || str_contains($baseName, "\0")
+            || count($segments) < 2
+            || $segments[0] === ''
+            || $extension === ''
+        ) {
+            return 'Nama file gambar harus memakai ekstensi yang aman.';
         }
 
-        $extension = end($segments);
         if (! in_array($extension, self::ALLOWED_EXTENSIONS, true)) {
             return 'Ekstensi gambar hanya boleh jpg, jpeg, png, atau webp.';
         }
 
-        foreach ($segments as $segment) {
+        foreach (array_slice($segments, 1) as $segment) {
             if (in_array($segment, self::BLOCKED_EXTENSIONS, true)) {
                 return 'Ekstensi file executable tidak diizinkan.';
             }
