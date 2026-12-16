@@ -13,6 +13,7 @@ use App\Models\TermAcceptance;
 use App\Services\Partners\PartnerReferralService;
 use App\Services\Tickets\CartOwnershipService;
 use App\Services\Tickets\GateTokenService;
+use App\Services\Tickets\TicketReservationService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -181,11 +182,37 @@ class landingController extends Controller
         });
     }
 
-    public function listTransaksi()
+    public function listTransaksi(TicketReservationService $reservationService)
     {
         $user = Auth::user();
         $ownershipService = app(CartOwnershipService::class);
-        $relations = Schema::hasTable('cashes') ? ['event', 'hargaCarts', 'cashBuyer'] : ['event', 'hargaCarts'];
+        $hasTransactionsTable = Schema::hasTable('transactions');
+        $relations = ['event', 'hargaCarts'];
+        if (Schema::hasTable('cashes')) {
+            $relations[] = 'cashBuyer';
+        }
+        if ($hasTransactionsTable) {
+            $relations[] = 'transaction';
+        }
+
+        $expiredCandidateIds = $this->applyUserAndGuestEmailScope(Cart::query(), $user)
+            ->where(function ($q) {
+                $q->where('status', Cart::STATUS_EXPIRED)
+                    ->orWhere(function ($activeExpired) {
+                        $activeExpired->whereIn('status', Cart::ACTIVE_RESERVATION_STATUSES)
+                            ->whereNotNull('expires_at')
+                            ->where('expires_at', '<=', now());
+                    });
+            })
+            ->whereNull('payment_type')
+            ->whereNull('payment_gateway_id')
+            ->whereNull('link')
+            ->whereNull('gross_amount')
+            ->pluck('id');
+
+        if ($expiredCandidateIds->isNotEmpty()) {
+            $reservationService->releaseAndPruneExpiredUnpaidCarts($expiredCandidateIds);
+        }
 
         // Mengambil transaksi akun dan transaksi guest dengan email yang sama
         $transaksi = $this->applyUserAndGuestEmailScope(
@@ -194,6 +221,13 @@ class landingController extends Controller
         )
             ->orderBy('created_at', 'desc')
             ->get()
+            ->reject(function (Cart $cart) {
+                $isExpired = strtoupper((string) $cart->status) === Cart::STATUS_EXPIRED
+                    || (in_array($cart->status, Cart::ACTIVE_RESERVATION_STATUSES, true) && $cart->isReservationExpired());
+
+                return $isExpired && ! $cart->hasEnteredPaymentProcess();
+            })
+            ->values()
             ->map(function ($cart) use ($ownershipService) {
                 // Menghitung total quantity dan nominal transaksi secara konsisten
                 $cart->total_quantity = $cart->hargaCarts->sum('quantity');

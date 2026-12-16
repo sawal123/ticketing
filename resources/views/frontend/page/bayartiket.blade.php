@@ -154,7 +154,7 @@
                 </div>
                 <div class="card-body">
                     @if (!$recipientSnapshotLocked)
-                        @if ($isGuestCart)
+                        @if ($isGuestCart && ! Auth::check())
                             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;margin-bottom:18px;background:rgba(139,92,246,0.12);border:1px solid rgba(139,92,246,0.28);">
                                 <div style="font-size:13px;color:var(--text);line-height:1.5;">
                                     Biar lebih cepat — login atau daftar supaya nggak perlu isi data diri berulang kali!
@@ -228,7 +228,7 @@
 
                                 <div>
                                     <label style="display:flex;align-items:flex-start;gap:10px;font-size:12px;color:var(--muted);line-height:1.6;cursor:pointer;">
-                                        <input type="checkbox" id="guestTermsAgreement" name="agree_terms" value="1" form="paynowForm" required style="margin-top:3px;">
+                                        <input type="checkbox" id="guestTermsAgreement" name="agree_terms" value="1" form="paynowForm" required @checked((bool) old('agree_terms')) style="margin-top:3px;">
                                         <span>Saya menyetujui <a href="{{ url('/term') }}" target="_blank" style="color:#3dd9c4;text-decoration:underline;">Syarat dan Ketentuan</a> serta memastikan seluruh informasi yang diberikan sudah benar.</span>
                                     </label>
                                 </div>
@@ -561,6 +561,7 @@
             <!-- PAYMENT METHOD -->
             @if ($canChangePaymentMethod ?? false)
                 @php
+                    $selectedPaymentGatewayId = old('payment_gateway_id') ? (int) old('payment_gateway_id') : $selectedPaymentGatewayId;
                     $selectedGatewayObj = collect($payment ?? [])->firstWhere('id', $selectedPaymentGatewayId);
                 @endphp
                 <div class="card">
@@ -831,6 +832,10 @@
                                 </button>
                             @endif
                         </form>
+                        <button type="button" onclick="confirmCancelCheckout()"
+                            style="margin-top:10px;width:100%;height:42px;border-radius:12px;border:1px solid rgba(232,84,122,0.35);background:rgba(232,84,122,0.08);color:#e8547a;font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">
+                            <span>Batalkan Pesanan</span>
+                        </button>
                     @else
                         <button type="submit" class="btn-pay" style="background:#3dd9c4;">
                             {{ $cart->status }}
@@ -938,14 +943,14 @@
                     : selectedMethodName + ' • Gratis';
             }
 
-            @if ($cart->status === \App\Models\Cart::STATUS_RESERVED && $cart->gross_amount === null)
+            @if (in_array($cart->status, [\App\Models\Cart::STATUS_RESERVED, \App\Models\Cart::STATUS_PENDING]))
                 updateCheckoutTotals(resolvedInternetFee);
             @endif
         }
 
         document.addEventListener('DOMContentLoaded', function() {
-            @if ($cart->status === \App\Models\Cart::STATUS_RESERVED && $cart->gross_amount === null)
-                const selectedPaymentId = {{ (int) ($selectedPaymentGatewayId ?? 0) }};
+            @if (in_array($cart->status, [\App\Models\Cart::STATUS_RESERVED, \App\Models\Cart::STATUS_PENDING]))
+                const selectedPaymentId = {{ (int) (old('payment_gateway_id', $selectedPaymentGatewayId ?? 0)) }};
 
                 if (selectedPaymentId) {
                     const selectedCard = document.querySelector(`.pay-option[data-payment-id="${selectedPaymentId}"]`);
@@ -987,6 +992,54 @@
                 setInterval(tickReservation, 1000);
             }
         });
+
+        function confirmCancelCheckout() {
+            openCheckoutSwal({
+                icon: 'warning',
+                title: 'Batalkan Pesanan?',
+                text: 'Tiket yang sedang Anda reservasi akan dilepas kembali.',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, Batalkan',
+                cancelButtonText: 'Kembali',
+                reverseButtons: true,
+            }).then((result) => {
+                if (!result.isConfirmed) {
+                    return;
+                }
+
+                openCheckoutSwal({
+                    title: 'Membatalkan...',
+                    allowOutsideClick: false,
+                    showConfirmButton: false,
+                    willOpen: () => Swal.showLoading(),
+                });
+
+                fetch(@json(route('transactions.cancel', $cart->uid)), {
+                    method: 'DELETE',
+                    headers: {
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': checkoutPaymentOtp.csrfToken,
+                    },
+                }).then(async (response) => {
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok) {
+                        throw new Error(
+                            data.message ||
+                            data.errors?.transaction?.[0] ||
+                            'Pesanan tidak dapat dibatalkan saat ini.'
+                        );
+                    }
+
+                    window.location.href = @json(filled($event->slug) ? url('/ticket/' . $event->slug) : url('/'));
+                }).catch((error) => {
+                    openCheckoutSwal({
+                        icon: 'error',
+                        title: 'Gagal Membatalkan',
+                        text: error.message || 'Terjadi kesalahan saat membatalkan pesanan.',
+                    });
+                });
+            });
+        }
 
         function submitPaynowOnce(form) {
             if (!form || form.dataset.submitting === '1') {

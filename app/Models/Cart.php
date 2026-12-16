@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Schema;
 
 class Cart extends Model
 {
@@ -199,6 +200,29 @@ class Cart extends Model
     {
         return $this->hasActivePaymentLink()
             || ! in_array($this->status, self::ACTIVE_RESERVATION_STATUSES, true);
+    }
+
+    public function hasEnteredPaymentProcess(): bool
+    {
+        if (
+            filled($this->payment_type)
+            || $this->payment_gateway_id !== null
+            || filled($this->link)
+            || $this->gross_amount !== null
+            || strtoupper((string) $this->status) === self::STATUS_PENDING
+        ) {
+            return true;
+        }
+
+        if (! Schema::hasTable('transactions')) {
+            return false;
+        }
+
+        if ($this->relationLoaded('transaction')) {
+            return $this->transaction !== null;
+        }
+
+        return $this->transaction()->exists();
     }
 
     public function hasRecipientSnapshot(): bool

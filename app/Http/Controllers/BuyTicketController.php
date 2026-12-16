@@ -171,19 +171,26 @@ class BuyTicketController extends Controller
             $iFee = PaymentGateway::where('slug', $cart->payment_type)->first();
         }
 
+        $requestedGatewayId = $request->old('payment_gateway_id');
+        if ($requestedGatewayId !== null && $this->data_pay->contains('id', (int) $requestedGatewayId)) {
+            $iFee = $this->data_pay->firstWhere('id', (int) $requestedGatewayId);
+        }
+
         $selectedPaymentGatewayId = $iFee && $this->data_pay->contains('id', $iFee->id)
             ? $iFee->id
             : null;
 
-        if ($selectedPaymentGatewayId === null && $cart->status === Cart::STATUS_RESERVED && $cart->gross_amount === null) {
+        $isActiveCheckoutCart = in_array($cart->status, Cart::ACTIVE_RESERVATION_STATUSES, true);
+
+        if ($selectedPaymentGatewayId === null && $isActiveCheckoutCart && $cart->gross_amount === null) {
             $iFee = null;
         }
 
-        $selectedGatewayPricing = $cart->status === Cart::STATUS_RESERVED && $iFee
+        $selectedGatewayPricing = $isActiveCheckoutCart && $iFee
             ? $pricingService->calculateCart($cart, $iFee)
             : null;
         $selectInternetFee = $selectedGatewayPricing['internet_fee'] ?? $pricing['internet_fee'];
-        $grandTotal = $cart->gross_amount !== null
+        $grandTotal = (! $isActiveCheckoutCart || $selectedGatewayPricing === null) && $cart->gross_amount !== null
             ? $pricing['gross_amount']
             : max(0, $pricing['subtotal'] + $pricing['tax_amount'] + $selectInternetFee);
 

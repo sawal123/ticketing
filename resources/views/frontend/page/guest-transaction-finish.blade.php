@@ -245,7 +245,7 @@
                         Silakan lakukan pemesanan ulang jika Anda masih ingin membeli tiket event ini.
                     </p>
                     <div class="guest-finish-actions">
-                        <a href="{{ url('/detail-event/' . ($event->slug ?: $event->uid)) }}" class="guest-btn guest-btn-primary">
+                        <a href="{{ filled($event->slug) ? url('/ticket/' . $event->slug) : url('/') }}" class="guest-btn guest-btn-primary">
                             <span>Beli Tiket Lagi</span>
                         </a>
                         <a href="{{ url('/') }}" class="guest-btn guest-btn-outline">

@@ -144,9 +144,28 @@ class CartOwnershipService
 
                 return $userEmail !== '' && $buyerEmail !== '' && hash_equals($userEmail, $buyerEmail);
             }
+
+            $verifiedLookupEmail = $this->verifiedOrderLookupEmail($request);
+            if ($verifiedLookupEmail !== null) {
+                $buyerEmail = strtolower(trim((string) ($cart->buyerEmail() ?? '')));
+
+                return $buyerEmail !== '' && hash_equals($verifiedLookupEmail, $buyerEmail);
+            }
         }
 
         return false;
+    }
+
+    public function verifiedOrderLookupEmail(Request $request): ?string
+    {
+        $email = $request->session()->get('order_lookup.verified_email');
+        $expiresAt = (int) $request->session()->get('order_lookup.expires_at', 0);
+
+        if (! is_string($email) || trim($email) === '' || $expiresAt < now()->timestamp) {
+            return null;
+        }
+
+        return strtolower(trim($email));
     }
 
     public function activeGuestCart(Request $request, ?string $eventUid = null): ?Cart

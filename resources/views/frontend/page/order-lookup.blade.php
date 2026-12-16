@@ -250,6 +250,16 @@
                             <a href="{{ $order->continue_payment_url }}" class="lookup-btn">Lanjutkan Bayar</a>
                         @endif
 
+                        @if ($order->can_cancel ?? false)
+                            <form action="{{ route('transactions.cancel', $order->uid) }}" method="POST" style="margin:0;">
+                                @csrf
+                                @method('DELETE')
+                                <button type="submit" class="lookup-btn secondary" style="color:var(--rose);border-color:rgba(232,84,122,0.35);">
+                                    Batalkan
+                                </button>
+                            </form>
+                        @endif
+
                         @if ($order->signed_ticket_url)
                             <a href="{{ $order->signed_ticket_url }}" target="_blank" rel="noopener" class="lookup-btn teal">Buka E-Ticket</a>
                         @endif
