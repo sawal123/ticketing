@@ -247,6 +247,10 @@
 
             <form action="{{ route('organizer.partnership.store') }}" method="POST">
                 @csrf
+                <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+                    <label for="partnershipWebsite">Website</label>
+                    <input id="partnershipWebsite" type="text" name="website" value="" tabindex="-1" autocomplete="off">
+                </div>
                 <div class="sell-form-grid">
                     <div>
                         <label class="sell-label" for="organizerName">Nama Organizer / Komunitas *</label>
@@ -291,6 +295,32 @@
                     <div style="grid-column: 1 / -1;">
                         <label class="sell-label" for="orgNotes">Catatan Tambahan / Link Instagram Event</label>
                         <textarea id="orgNotes" name="notes" class="sell-textarea" placeholder="Ceritakan singkat konsep event, target peserta, atau link media sosial...">{{ old('notes') }}</textarea>
+                    </div>
+                    <div style="grid-column: 1 / -1; padding:16px; border-radius:14px; background:var(--surface2); border:1px solid var(--border);">
+                        <label class="sell-label" for="captchaAnswer" style="margin-bottom:8px; display:block;">
+                            Verifikasi Keamanan (Anti-Bot) *
+                        </label>
+                        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                            <span style="display:inline-flex; align-items:center; gap:6px; padding:10px 14px; border-radius:10px; background:rgba(108, 92, 231, 0.14); border:1px solid rgba(108, 92, 231, 0.35); color:var(--text); font-weight:800; font-size:15px; letter-spacing:0.02em;">
+                                {{ $captchaQuestion ?? session('partnership_captcha_question') }} = ?
+                            </span>
+                            <input
+                                id="captchaAnswer"
+                                type="number"
+                                inputmode="numeric"
+                                name="captcha_answer"
+                                class="sell-input"
+                                style="max-width:190px;"
+                                placeholder="Masukkan hasil"
+                                autocomplete="off"
+                                required
+                            >
+                        </div>
+                        @error('captcha_answer')
+                            <div style="margin-top:8px; font-size:13px; color:var(--rose); font-weight:600;">
+                                {{ $message }}
+                            </div>
+                        @enderror
                     </div>
                 </div>
                 <div style="margin-top:20px;">
