@@ -157,7 +157,7 @@
 
         @if ($event instanceof \Illuminate\Pagination\AbstractPaginator && $event->hasPages())
             <div class="mt-4 d-flex justify-content-center">
-                {{ $event->links() }}
+                {{ $event->links('pagination::bootstrap-5') }}
             </div>
         @endif
     @else

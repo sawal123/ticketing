@@ -1,7 +1,11 @@
+@php
+    $user = $user ?? Auth::user();
+@endphp
+
 <header class="gap-4">
 
     <a href="{{ url('/') }}" class="logo pr-5">
-        <img src="{{ asset('storage/logo/' . $logo[0]->logo) }}" style="width: 100px" alt="" class="">
+        <img src="{{ asset('storage/logo/' . ($logo[0]->logo ?? '')) }}" style="width: 100px" alt="" class="">
     </a>
 
     @if ($user)
