@@ -136,6 +136,7 @@ class TransaksiIndex extends Component
 
     public function openDetail($id)
     {
+        abort_unless(strtolower((string) auth()->user()?->role) === 'admin', 403);
         $this->selectedTrx = Cart::with(['event', 'users', 'hargaCarts'])->findOrFail($id);
 
         $this->discount = 0;

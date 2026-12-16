@@ -22,6 +22,11 @@ class EventIndex extends Component
 
     protected $updatesQueryString = ['search'];
 
+    public function mount(): void
+    {
+        $this->ensureAdmin();
+    }
+
     public function updatingSearch()
     {
         $this->resetPage();
@@ -29,6 +34,7 @@ class EventIndex extends Component
 
     public function toggleStatus($uid)
     {
+        $this->ensureAdmin();
         $event = Event::where('uid', $uid)->first();
         if ($event) {
             if ($event->status === 'active') {
@@ -51,6 +57,7 @@ class EventIndex extends Component
 
     public function confirmEvent(string $uid): void
     {
+        $this->ensureAdmin();
         $event = Event::where('uid', $uid)->firstOrFail();
 
         if ((string) $event->konfirmasi === '1' && $event->status === 'active') {
@@ -73,6 +80,7 @@ class EventIndex extends Component
 
     public function openConfirmEventModal(string $uid): void
     {
+        $this->ensureAdmin();
         $event = Event::where('uid', $uid)->firstOrFail();
 
         $this->confirmingEventUid = $event->uid;
@@ -82,6 +90,7 @@ class EventIndex extends Component
 
     public function confirmSelectedEvent(): void
     {
+        $this->ensureAdmin();
         if (! $this->confirmingEventUid) {
             session()->flash('message', 'Event tidak ditemukan.');
             $this->dispatch('close-modal', name: 'confirm-event-modal');
@@ -133,9 +142,14 @@ class EventIndex extends Component
             $groupByColumns[] = 'events.show_on_landing';
         }
 
+        $hasDiscColumn = Schema::hasColumn('harga_carts', 'disc');
         $selectColumns[] = DB::raw('COUNT(DISTINCT carts.uid) as total_transaksi');
         $selectColumns[] = DB::raw('SUM(harga_carts.quantity) as total_tiket_terjual');
-        $selectColumns[] = DB::raw('SUM(harga_carts.quantity * harga_carts.harga_ticket) as total_omset');
+        $selectColumns[] = DB::raw(
+            $hasDiscColumn
+                ? 'SUM((harga_carts.quantity * harga_carts.harga_ticket) - COALESCE(harga_carts.disc, 0)) as total_omset'
+                : 'SUM(harga_carts.quantity * harga_carts.harga_ticket) as total_omset'
+        );
 
         $events = Event::query()
             ->when($this->search, function ($query) {
@@ -158,5 +172,10 @@ class EventIndex extends Component
         return view('livewire.admin.event-index', [
             'events' => $events,
         ])->layout('admin.layout', ['title' => 'Manajemen Event']);
+    }
+
+    private function ensureAdmin(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
     }
 }

@@ -4,6 +4,7 @@ namespace App\Livewire\Admin;
 
 use App\Models\Slider;
 use App\Services\SecureImageStorage;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -39,6 +40,11 @@ class SliderIndex extends Component
         ];
     }
 
+    public function mount(): void
+    {
+        $this->ensureAdmin();
+    }
+
     public function resetFields()
     {
         $this->title = '';
@@ -53,12 +59,14 @@ class SliderIndex extends Component
 
     public function create()
     {
+        $this->ensureAdmin();
         $this->resetFields();
         $this->dispatch('open-modal', name: 'slider-modal');
     }
 
     public function save()
     {
+        $this->ensureAdmin();
         $this->validate();
 
         if (! $this->isEdit && ! $this->new_gambar) {
@@ -117,6 +125,7 @@ class SliderIndex extends Component
 
     public function edit($uid)
     {
+        $this->ensureAdmin();
         $this->resetFields();
         $item = Slider::where('uid', $uid)->firstOrFail();
         $this->selectedUid = $uid;
@@ -130,12 +139,14 @@ class SliderIndex extends Component
 
     public function confirmDelete($uid)
     {
+        $this->ensureAdmin();
         $this->selectedUid = $uid;
         $this->dispatch('open-modal', name: 'delete-modal');
     }
 
     public function moveUp($uid)
     {
+        $this->ensureAdmin();
         $current = Slider::where('uid', $uid)->firstOrFail();
         $previous = Slider::where('sort', '<', $current->sort)->orderBy('sort', 'desc')->first();
 
@@ -149,6 +160,7 @@ class SliderIndex extends Component
 
     public function moveDown($uid)
     {
+        $this->ensureAdmin();
         $current = Slider::where('uid', $uid)->firstOrFail();
         $next = Slider::where('sort', '>', $current->sort)->orderBy('sort', 'asc')->first();
 
@@ -162,18 +174,21 @@ class SliderIndex extends Component
 
     public function delete()
     {
+        $this->ensureAdmin();
         $item = Slider::where('uid', $this->selectedUid)->first();
         if ($item) {
             app(SecureImageStorage::class)->delete('slide', $item->gambar);
             app(SecureImageStorage::class)->delete('slider', $item->gambar);
             $item->delete();
         }
+        $this->selectedUid = null;
         $this->dispatch('close-modal', name: 'delete-modal');
         session()->flash('success', 'Slider berhasil dihapus.');
     }
 
     public function render()
     {
+        $this->ensureAdmin();
         $sliders = Slider::where('title', 'like', '%'.$this->search.'%')
             ->orderBy('sort', 'asc')
             ->paginate(10);
@@ -181,5 +196,10 @@ class SliderIndex extends Component
         return view('livewire.admin.slider-index', [
             'sliders' => $sliders,
         ])->layout('admin.layout', ['title' => 'Manajemen Slider']);
+    }
+
+    private function ensureAdmin(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
     }
 }
