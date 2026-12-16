@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Middleware\GlobalDataMiddleware;
 use App\Http\Middleware\LogActivityMiddleware;
 use App\Livewire\Admin\OrganizerApplicationIndex;
+use App\Mail\OrganizerApplicationAdminNotificationMail;
 use App\Mail\OrganizerApplicationApprovedMail;
 use App\Mail\OrganizerApplicationReceivedMail;
 use App\Models\OrganizerApplication;
@@ -60,7 +61,12 @@ class OrganizerPartnershipTest extends TestCase
 
         $this->get('/jual-tiket')
             ->assertOk()
-            ->assertSee('Formulir Pengajuan Kerja Sama Event');
+            ->assertSee('Formulir Pengajuan Kerja Sama Event')
+            ->assertSee('Verifikasi Keamanan (Anti-Bot)')
+            ->assertSee(session('partnership_captcha_question').' = ?');
+
+        $captchaAnswer = session('partnership_captcha_answer');
+        $this->assertNotEmpty($captchaAnswer);
 
         $this->followingRedirects()->post('/jual-tiket', [
             'organizer_name' => 'Medan Live Fest',
@@ -73,6 +79,7 @@ class OrganizerPartnershipTest extends TestCase
             'city' => 'Medan',
             'estimated_tickets' => 2500,
             'notes' => 'Instagram @medansound',
+            'captcha_answer' => $captchaAnswer,
             'status' => 'approved', // spoofed status must be ignored
         ])->assertOk()
             ->assertSee('id="partnershipSuccessModal"', false)
@@ -85,8 +92,74 @@ class OrganizerPartnershipTest extends TestCase
         $this->assertSame(OrganizerApplication::STATUS_PENDING, $app->status);
 
         Mail::assertSent(OrganizerApplicationReceivedMail::class, function (OrganizerApplicationReceivedMail $mail) use ($app) {
-            return $mail->application->uid === $app->uid;
+            return $mail->hasTo($app->email) && $mail->application->uid === $app->uid;
         });
+
+        Mail::assertSent(OrganizerApplicationAdminNotificationMail::class, function (OrganizerApplicationAdminNotificationMail $mail) use ($app) {
+            return $mail->hasTo('gotikevent@gmail.com')
+                && $mail->application->uid === $app->uid
+                && str_contains($mail->render(), 'Medan Sound 2026')
+                && str_contains($mail->render(), 'Andi Pratama');
+        });
+    }
+
+    public function test_partnership_submission_rejects_wrong_captcha_and_blocks_replay(): void
+    {
+        Mail::fake();
+
+        $this->get('/jual-tiket')->assertOk();
+        $validAnswer = (int) session('partnership_captcha_answer');
+        $wrongAnswer = (string) ($validAnswer + 5);
+
+        $payload = [
+            'organizer_name' => 'Bot EO',
+            'pic_name' => 'Bot PIC',
+            'email' => 'bot@example.com',
+            'phone' => '081234567890',
+            'event_name' => 'Bot Fest',
+            'event_category' => 'Konser & Festival',
+            'city' => 'Jakarta',
+        ];
+
+        $this->from('/jual-tiket')
+            ->post('/jual-tiket', array_merge($payload, ['captcha_answer' => $wrongAnswer]))
+            ->assertRedirect('/jual-tiket')
+            ->assertSessionHasErrors('captcha_answer');
+
+        // Replaying the old captcha answer after failed attempt must still fail without visiting GET /jual-tiket
+        $this->from('/jual-tiket')
+            ->post('/jual-tiket', array_merge($payload, ['captcha_answer' => (string) $validAnswer]))
+            ->assertRedirect('/jual-tiket')
+            ->assertSessionHasErrors('captcha_answer');
+
+        $this->assertDatabaseCount('organizer_applications', 0);
+        Mail::assertNothingSent();
+    }
+
+    public function test_partnership_submission_blocks_filled_honeypot(): void
+    {
+        Mail::fake();
+
+        $this->get('/jual-tiket')->assertOk();
+        $validAnswer = (string) session('partnership_captcha_answer');
+
+        $this->from('/jual-tiket')
+            ->post('/jual-tiket', [
+                'organizer_name' => 'Spam Bot EO',
+                'pic_name' => 'Spam PIC',
+                'email' => 'spam@example.com',
+                'phone' => '081234567890',
+                'event_name' => 'Spam Event',
+                'event_category' => 'Lainnya',
+                'city' => 'Bandung',
+                'captcha_answer' => $validAnswer,
+                'website' => 'https://spam-bot.invalid',
+            ])
+            ->assertRedirect('/jual-tiket')
+            ->assertSessionHasErrors('captcha_answer');
+
+        $this->assertDatabaseCount('organizer_applications', 0);
+        Mail::assertNothingSent();
     }
 
     public function test_non_admin_cannot_access_or_approve_organizer_applications(): void
