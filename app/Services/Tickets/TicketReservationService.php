@@ -545,6 +545,54 @@ class TicketReservationService
         }
 
         $cart->save();
+
+        if (strtoupper($status) === Cart::STATUS_EXPIRED && ! $cart->hasEnteredPaymentProcess()) {
+            $this->purgeUnpaidExpiredCartRelations($cart);
+            $cart->delete();
+        }
+    }
+
+    public function releaseAndPruneExpiredUnpaidCarts(iterable $cartIds): void
+    {
+        foreach ($cartIds as $cartId) {
+            DB::transaction(function () use ($cartId) {
+                $cart = Cart::whereKey($cartId)->lockForUpdate()->first();
+
+                if (! $cart || $cart->hasEnteredPaymentProcess()) {
+                    return;
+                }
+
+                $statusUpper = strtoupper((string) $cart->status);
+
+                if (in_array($cart->status, Cart::ACTIVE_RESERVATION_STATUSES, true) && $cart->isReservationExpired()) {
+                    $this->releaseLockedCart($cart, Cart::STATUS_EXPIRED);
+
+                    return;
+                }
+
+                if ($statusUpper === Cart::STATUS_EXPIRED) {
+                    $this->purgeUnpaidExpiredCartRelations($cart);
+                    $cart->delete();
+                }
+            }, 3);
+        }
+    }
+
+    protected function purgeUnpaidExpiredCartRelations(Cart $cart): void
+    {
+        if (Schema::hasTable('harga_carts')) {
+            HargaCart::where('uid', $cart->uid)->delete();
+        }
+
+        if (Schema::hasTable('cart_vouchers')) {
+            CartVoucher::where('uid', $cart->uid)
+                ->where('event_uid', $cart->event_uid)
+                ->delete();
+        }
+
+        if (Schema::hasTable('event_registrations')) {
+            EventRegistration::where('cart_uid', $cart->uid)->delete();
+        }
     }
 
     public function settleLockedCart(Cart $cart, string $paymentType, ?string $midtransTransactionId = null): bool

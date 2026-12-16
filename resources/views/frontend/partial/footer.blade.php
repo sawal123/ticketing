@@ -65,10 +65,11 @@
 
         <p>Platform tiket konser dan event terpercaya di Indonesia. Pembayaran online lebih gampang.</p>
 
-        <div style="display: flex; gap: 8px; align-items: center;">
+        <div class="f-social-links" style="display: flex; gap: 10px; align-items: center;">
             @foreach (($contact ?? []) as $item)
-                <a href="{{ $item->link }}" target="_blank" rel="noopener noreferrer">
+                <a href="{{ $item->link }}" class="f-social-link" target="_blank" rel="noopener noreferrer">
                     <img
+                        class="f-social-icon"
                         width="16"
                         height="16"
                         src="{{ asset('storage/sosmed/' . $item->icon) }}"

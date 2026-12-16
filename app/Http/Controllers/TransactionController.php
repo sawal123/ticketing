@@ -539,6 +539,7 @@ class TransactionController extends Controller
                 'ticket_recipient_email' => 'required|email:rfc|max:255',
                 'ticket_holder_phone' => ['required', 'string', 'regex:/^[0-9+\-\s()]{8,20}$/', 'max:30'],
                 'ticket_holder_gender' => 'required|in:'.implode(',', Cart::ALLOWED_GENDERS),
+                'agree_terms' => ['accepted'],
             ], [
                 'ticket_holder_name.required' => 'Nama lengkap pemegang tiket wajib diisi.',
                 'ticket_recipient_email.required' => 'Alamat email penerima tiket wajib diisi.',
@@ -547,6 +548,7 @@ class TransactionController extends Controller
                 'ticket_holder_phone.regex' => 'Format nomor WhatsApp tidak valid.',
                 'ticket_holder_gender.required' => 'Jenis kelamin wajib dipilih.',
                 'ticket_holder_gender.in' => 'Pilihan jenis kelamin tidak valid.',
+                'agree_terms.accepted' => 'Anda harus menyetujui Syarat dan Ketentuan untuk melanjutkan pembayaran.',
             ]);
 
             return [
@@ -599,10 +601,12 @@ class TransactionController extends Controller
     protected function recipientInput(Request $request): array
     {
         return $request->only([
+            'payment_gateway_id',
             'ticket_holder_name',
             'ticket_recipient_email',
             'ticket_holder_phone',
             'ticket_holder_gender',
+            'agree_terms',
             'registration_answers',
             'team_name',
             'members',

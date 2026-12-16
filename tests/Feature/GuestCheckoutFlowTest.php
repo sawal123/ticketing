@@ -12,12 +12,14 @@ use App\Models\CheckoutPaymentOtp;
 use App\Models\Event;
 use App\Models\EventPaymentGateway;
 use App\Models\Harga;
+use App\Models\HargaCart;
 use App\Models\PaymentGateway;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Voucher;
 use App\Services\Tickets\CartOwnershipService;
 use App\Services\Tickets\GateTokenService;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -112,6 +114,7 @@ class GuestCheckoutFlowTest extends TestCase
             'ticket_recipient_email' => 'not-an-email',
             'ticket_holder_phone' => '081234567890',
             'ticket_holder_gender' => 'pria',
+            'agree_terms' => '1',
         ])->assertRedirect($checkoutUrl)
             ->assertSessionHasErrors('msg');
 
@@ -122,6 +125,7 @@ class GuestCheckoutFlowTest extends TestCase
             'ticket_recipient_email' => 'budi@example.com',
             'ticket_holder_phone' => 'abc',
             'ticket_holder_gender' => 'pria',
+            'agree_terms' => '1',
         ])->assertRedirect($checkoutUrl)
             ->assertSessionHasErrors('msg');
 
@@ -132,6 +136,7 @@ class GuestCheckoutFlowTest extends TestCase
             'ticket_recipient_email' => 'budi@example.com',
             'ticket_holder_phone' => '081234567890',
             'ticket_holder_gender' => 'invalid',
+            'agree_terms' => '1',
         ])->assertRedirect($checkoutUrl)
             ->assertSessionHasErrors('msg');
 
@@ -367,6 +372,7 @@ class GuestCheckoutFlowTest extends TestCase
             'ticket_recipient_email' => 'different@example.com',
             'ticket_holder_phone' => '081234567890',
             'ticket_holder_gender' => 'pria',
+            'agree_terms' => '1',
         ])->assertSessionHasErrors('msg');
 
         $this->assertSame(Cart::STATUS_RESERVED, $cart->fresh()->status);
@@ -412,6 +418,7 @@ class GuestCheckoutFlowTest extends TestCase
             'ticket_recipient_email' => 'tamu.finish@example.com',
             'ticket_holder_phone' => '081234567890',
             'ticket_holder_gender' => 'pria',
+            'agree_terms' => '1',
         ])->assertRedirect('https://app.sandbox.midtrans.com/snap/v4/redirection/test-guest-finish');
 
         $this->assertIsArray($capturedPayload);
@@ -456,6 +463,7 @@ class GuestCheckoutFlowTest extends TestCase
             'ticket_recipient_email' => 'tamu.token@example.com',
             'ticket_holder_phone' => '081234567890',
             'ticket_holder_gender' => 'wanita',
+            'agree_terms' => '1',
         ])->assertRedirect();
 
         $cart->refresh();
@@ -560,6 +568,292 @@ class GuestCheckoutFlowTest extends TestCase
             ->finishUrl(request(), $cart);
 
         $this->assertSame(url('/transaksi'), $finishUrl);
+    }
+
+    public function test_guest_paynow_requires_terms_agreement_and_preserves_old_gateway(): void
+    {
+        $event = $this->event();
+        $harga = $this->harga($event, ['harga' => 100000, 'qty' => 5]);
+        $gateway = $this->gateway($event);
+
+        $this->post('/checkout', [
+            'event_uid' => $event->uid,
+            'tickets' => [['harga_id' => $harga->id, 'quantity' => 1]],
+        ])->assertRedirect();
+
+        $cart = Cart::firstOrFail();
+        $checkoutUrl = route('checkout.guest.show', ['uid' => $cart->uid]);
+
+        $this->from($checkoutUrl)
+            ->post('/paynow', [
+                'cart_uid' => $cart->uid,
+                'payment_gateway_id' => $gateway->id,
+                'ticket_holder_name' => 'Guest Tanpa Centang',
+                'ticket_recipient_email' => 'noterms@example.com',
+                'ticket_holder_phone' => '081234567890',
+                'ticket_holder_gender' => 'pria',
+            ])
+            ->assertRedirect($checkoutUrl)
+            ->assertSessionHasErrors('msg')
+            ->assertSessionHasInput('payment_gateway_id', (string) $gateway->id);
+
+        $this->assertSame(Cart::STATUS_RESERVED, $cart->fresh()->status);
+    }
+
+    public function test_guest_checkout_otp_rate_limits_cross_email_spam_on_same_cart(): void
+    {
+        Mail::fake();
+
+        $event = $this->event(['payment_otp_enabled' => true]);
+        $harga = $this->harga($event, ['harga' => 100000, 'qty' => 5]);
+
+        $this->post('/checkout', [
+            'event_uid' => $event->uid,
+            'tickets' => [['harga_id' => $harga->id, 'quantity' => 1]],
+        ])->assertRedirect();
+
+        $cart = Cart::firstOrFail();
+
+        $this->postJson(route('checkout-payment-otp.send'), [
+            'cart_uid' => $cart->uid,
+            'ticket_recipient_email' => 'first-guest@example.com',
+            'ticket_holder_name' => 'First',
+        ])->assertOk()->assertJsonPath('status', 'sent');
+
+        $this->postJson(route('checkout-payment-otp.send'), [
+            'cart_uid' => $cart->uid,
+            'ticket_recipient_email' => 'victim-other@example.com',
+            'ticket_holder_name' => 'Second',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors('otp');
+
+        Mail::assertSent(CheckoutPaymentOtpMail::class, 1);
+    }
+
+    public function test_guest_finish_failed_page_links_to_valid_ticket_route_and_checkout_has_cancel_button(): void
+    {
+        $event = $this->event(['slug' => 'konser-guest-fix']);
+        $harga = $this->harga($event, ['harga' => 100000, 'qty' => 5]);
+
+        $this->post('/checkout', [
+            'event_uid' => $event->uid,
+            'tickets' => [['harga_id' => $harga->id, 'quantity' => 1]],
+        ])->assertRedirect();
+
+        $cart = Cart::firstOrFail();
+
+        $this->get(route('checkout.guest.show', ['uid' => $cart->uid]))
+            ->assertOk()
+            ->assertSee('Batalkan Pesanan');
+
+        $cart->update(['status' => Cart::STATUS_CANCELLED]);
+
+        $this->get(route('checkout.guest.finish', ['uid' => $cart->uid]))
+            ->assertOk()
+            ->assertSee(url('/ticket/'.$event->slug), false)
+            ->assertDontSee('/detail-event/');
+    }
+
+    public function test_unpaid_expired_carts_without_payment_method_are_deleted_and_hidden_while_paid_attempt_expired_stays_visible(): void
+    {
+        $user = $this->user(['email' => 'member-expiry@example.test']);
+        $event = $this->event();
+        $gateway = $this->gateway($event);
+        $harga = $this->harga($event, ['harga' => 100000, 'qty' => 10, 'reserved_qty' => 4]);
+
+        // Logged-in user: 1 expired cart WITHOUT payment method (must be deleted & hidden), 1 expired cart WITH payment method (must remain visible as EXPIRED)
+        $userAbandoned = Cart::create([
+            'uid' => (string) Str::uuid(),
+            'user_uid' => $user->uid,
+            'is_guest' => false,
+            'event_uid' => $event->uid,
+            'invoice' => 'INV-USR-ABANDONED',
+            'status' => Cart::STATUS_RESERVED,
+            'expires_at' => now()->subMinutes(5),
+        ]);
+        HargaCart::create([
+            'uid' => $userAbandoned->uid,
+            'event_uid' => $event->uid,
+            'harga_id' => $harga->id,
+            'orderBy' => 1,
+            'kategori_harga' => 'Festival',
+            'quantity' => 1,
+            'harga_ticket' => 100000,
+        ]);
+
+        $userExpiredWithMethod = Cart::create([
+            'uid' => (string) Str::uuid(),
+            'user_uid' => $user->uid,
+            'is_guest' => false,
+            'event_uid' => $event->uid,
+            'invoice' => 'INV-USR-EXPIRED-PAIDWAY',
+            'status' => Cart::STATUS_EXPIRED,
+            'payment_type' => $gateway->slug,
+            'payment_gateway_id' => $gateway->id,
+            'gross_amount' => 105000,
+            'expires_at' => now()->subMinutes(10),
+            'reservation_released_at' => now()->subMinutes(9),
+        ]);
+        HargaCart::create([
+            'uid' => $userExpiredWithMethod->uid,
+            'event_uid' => $event->uid,
+            'harga_id' => $harga->id,
+            'orderBy' => 1,
+            'kategori_harga' => 'Festival',
+            'quantity' => 1,
+            'harga_ticket' => 100000,
+        ]);
+        Transaction::create([
+            'uid' => $userExpiredWithMethod->uid,
+            'user_uid' => $user->uid,
+            'event_uid' => $event->uid,
+            'invoice' => $userExpiredWithMethod->invoice,
+            'amount' => '105000',
+            'gross_amount' => 105000,
+            'status_transaksi' => Cart::STATUS_EXPIRED,
+            'payment_type' => $gateway->slug,
+        ]);
+
+        // Guest user: 1 expired cart WITHOUT payment method (must be deleted & hidden), 1 expired cart WITH payment method (must remain visible as EXPIRED)
+        $guestEmail = 'guest-expiry@example.test';
+        $guestAbandoned = Cart::create([
+            'uid' => (string) Str::uuid(),
+            'user_uid' => null,
+            'is_guest' => true,
+            'event_uid' => $event->uid,
+            'invoice' => 'INV-GST-ABANDONED',
+            'ticket_holder_name' => 'Guest A',
+            'ticket_recipient_email' => $guestEmail,
+            'ticket_holder_phone' => '081234567890',
+            'ticket_holder_gender' => 'pria',
+            'status' => Cart::STATUS_RESERVED,
+            'expires_at' => now()->subMinutes(5),
+        ]);
+        HargaCart::create([
+            'uid' => $guestAbandoned->uid,
+            'event_uid' => $event->uid,
+            'harga_id' => $harga->id,
+            'orderBy' => 1,
+            'kategori_harga' => 'Festival',
+            'quantity' => 1,
+            'harga_ticket' => 100000,
+        ]);
+
+        $guestExpiredWithMethod = Cart::create([
+            'uid' => (string) Str::uuid(),
+            'user_uid' => null,
+            'is_guest' => true,
+            'event_uid' => $event->uid,
+            'invoice' => 'INV-GST-EXPIRED-PAIDWAY',
+            'ticket_holder_name' => 'Guest B',
+            'ticket_recipient_email' => $guestEmail,
+            'ticket_holder_phone' => '081234567890',
+            'ticket_holder_gender' => 'wanita',
+            'status' => Cart::STATUS_EXPIRED,
+            'payment_type' => $gateway->slug,
+            'payment_gateway_id' => $gateway->id,
+            'gross_amount' => 105000,
+            'expires_at' => now()->subMinutes(10),
+            'reservation_released_at' => now()->subMinutes(9),
+        ]);
+        HargaCart::create([
+            'uid' => $guestExpiredWithMethod->uid,
+            'event_uid' => $event->uid,
+            'harga_id' => $harga->id,
+            'orderBy' => 1,
+            'kategori_harga' => 'Festival',
+            'quantity' => 1,
+            'harga_ticket' => 100000,
+        ]);
+        Transaction::create([
+            'uid' => $guestExpiredWithMethod->uid,
+            'user_uid' => null,
+            'event_uid' => $event->uid,
+            'invoice' => $guestExpiredWithMethod->invoice,
+            'amount' => '105000',
+            'gross_amount' => 105000,
+            'status_transaksi' => Cart::STATUS_EXPIRED,
+            'payment_type' => $gateway->slug,
+        ]);
+
+        // Logged-in /transaksi prunes user's abandoned expired cart & hides it while showing expired payment attempt
+        $this->actingAs($user)
+            ->get('/transaksi')
+            ->assertOk()
+            ->assertDontSee('INV-USR-ABANDONED')
+            ->assertSee('INV-USR-EXPIRED-PAIDWAY');
+
+        $this->assertSoftDeleted('carts', ['id' => $userAbandoned->id]);
+        $this->assertDatabaseHas('carts', ['id' => $userExpiredWithMethod->id, 'deleted_at' => null, 'status' => Cart::STATUS_EXPIRED]);
+        $this->assertSame(3, (int) $harga->fresh()->reserved_qty);
+
+        Auth::logout();
+
+        // Guest /cek-pesanan with verified session prunes guest's abandoned expired cart & hides it while showing expired payment attempt
+        $this->withSession([
+            'order_lookup.verified_email' => $guestEmail,
+            'order_lookup.expires_at' => now()->addMinutes(20)->timestamp,
+        ])->get(route('orders.lookup'))
+            ->assertOk()
+            ->assertDontSee('INV-GST-ABANDONED')
+            ->assertSee('INV-GST-EXPIRED-PAIDWAY');
+
+        $this->assertSoftDeleted('carts', ['id' => $guestAbandoned->id]);
+        $this->assertDatabaseHas('carts', ['id' => $guestExpiredWithMethod->id, 'deleted_at' => null, 'status' => Cart::STATUS_EXPIRED]);
+        $this->assertSame(2, (int) $harga->fresh()->reserved_qty);
+    }
+
+    public function test_guest_verified_via_order_lookup_can_continue_reserved_cart_and_cancel(): void
+    {
+        $event = $this->event();
+        $harga = $this->harga($event, ['harga' => 100000, 'qty' => 5, 'reserved_qty' => 1]);
+        $tokenService = app(CartOwnershipService::class);
+        $issued = $tokenService->issueGuestToken();
+
+        $cart = Cart::create([
+            'uid' => (string) Str::uuid(),
+            'user_uid' => null,
+            'is_guest' => true,
+            'event_uid' => $event->uid,
+            'invoice' => 'INV-GST-LOOKUP-ACTIVE',
+            'ticket_holder_name' => 'Guest Lookup',
+            'ticket_recipient_email' => 'lookup-guest@example.test',
+            'ticket_holder_phone' => '081234567890',
+            'ticket_holder_gender' => 'pria',
+            'guest_token_hash' => $issued['hash'],
+            'guest_session_key' => hash('sha256', str_repeat('z', 32)),
+            'status' => Cart::STATUS_RESERVED,
+            'expires_at' => now()->addMinutes(12),
+        ]);
+        HargaCart::create([
+            'uid' => $cart->uid,
+            'event_uid' => $event->uid,
+            'harga_id' => $harga->id,
+            'orderBy' => 1,
+            'kategori_harga' => 'Festival',
+            'quantity' => 1,
+            'harga_ticket' => 100000,
+        ]);
+
+        // Different browser/session with OTP-verified lookup email
+        $this->withSession([
+            'order_lookup.verified_email' => 'lookup-guest@example.test',
+            'order_lookup.expires_at' => now()->addMinutes(20)->timestamp,
+        ])->get(route('orders.lookup'))
+            ->assertOk()
+            ->assertSee('Lanjutkan Bayar')
+            ->assertSee(route('checkout.guest.show', ['uid' => $cart->uid]), false)
+            ->assertSee('Batalkan');
+
+        $this->get(route('checkout.guest.show', ['uid' => $cart->uid]))
+            ->assertOk()
+            ->assertSee('INV-GST-LOOKUP-ACTIVE');
+
+        $this->deleteJson(route('transactions.cancel', ['uid' => $cart->uid]))
+            ->assertOk();
+
+        $this->assertSame(Cart::STATUS_CANCELLED, $cart->fresh()->status);
+        $this->assertSame(0, (int) $harga->fresh()->reserved_qty);
     }
 
     protected function createSchema(): void

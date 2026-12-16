@@ -199,9 +199,15 @@ Route::get('/detail-ticket/{uid}/{user?}', [BuyTicketController::class, 'index']
 Route::post('/checkVoucer', [BuyTicketController::class, 'checkVoucher']);
 Route::post('/closeVoucher', [BuyTicketController::class, 'closeVoucher']);
 Route::post('/checkout', [BuyTicketController::class, 'checkout'])->middleware('throttle:checkout');
-Route::post('/checkout-payment-otp/send', [CheckoutPaymentOtpController::class, 'send'])->name('checkout-payment-otp.send');
-Route::post('/checkout-payment-otp/resend', [CheckoutPaymentOtpController::class, 'resend'])->name('checkout-payment-otp.resend');
-Route::post('/checkout-payment-otp/verify', [CheckoutPaymentOtpController::class, 'verify'])->name('checkout-payment-otp.verify');
+Route::post('/checkout-payment-otp/send', [CheckoutPaymentOtpController::class, 'send'])
+    ->middleware('throttle:10,1')
+    ->name('checkout-payment-otp.send');
+Route::post('/checkout-payment-otp/resend', [CheckoutPaymentOtpController::class, 'resend'])
+    ->middleware('throttle:10,1')
+    ->name('checkout-payment-otp.resend');
+Route::post('/checkout-payment-otp/verify', [CheckoutPaymentOtpController::class, 'verify'])
+    ->middleware('throttle:15,1')
+    ->name('checkout-payment-otp.verify');
 Route::post('/paynow', [TransactionController::class, 'paynow'])->middleware('throttle:paynow');
 Route::delete('/transactions/{uid}/cancel', [DeleteController::class, 'cancelListTransaksi'])
     ->name('transactions.cancel');

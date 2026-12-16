@@ -7,11 +7,13 @@ use App\Mail\OrderLookupOtpMail;
 use App\Models\Cart;
 use App\Services\Tickets\CartOwnershipService;
 use App\Services\Tickets\GateTokenService;
+use App\Services\Tickets\TicketReservationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 
 class OrderLookupController extends Controller
@@ -24,7 +26,8 @@ class OrderLookupController extends Controller
 
     public function __construct(
         private GateTokenService $gateTokens,
-        private CartOwnershipService $ownershipService
+        private CartOwnershipService $ownershipService,
+        private TicketReservationService $reservationService
     ) {}
 
     public function index(Request $request)
@@ -34,14 +37,39 @@ class OrderLookupController extends Controller
         $orders = collect();
 
         if ($verifiedEmail !== null) {
-            $query = Cart::query()
-                ->with(['event', 'hargaCarts', 'users'])
+            $relations = ['event', 'hargaCarts', 'users'];
+            if (Schema::hasTable('transactions')) {
+                $relations[] = 'transaction';
+            }
+
+            $baseScope = Cart::query()
                 ->where(function ($q) use ($verifiedEmail) {
                     $q->whereRaw('LOWER(ticket_recipient_email) = ?', [$verifiedEmail])
                         ->orWhereHas('users', function ($uq) use ($verifiedEmail) {
                             $uq->whereRaw('LOWER(email) = ?', [$verifiedEmail]);
                         });
                 });
+
+            $expiredCandidateIds = (clone $baseScope)
+                ->where(function ($q) {
+                    $q->where('status', Cart::STATUS_EXPIRED)
+                        ->orWhere(function ($activeExpired) {
+                            $activeExpired->whereIn('status', Cart::ACTIVE_RESERVATION_STATUSES)
+                                ->whereNotNull('expires_at')
+                                ->where('expires_at', '<=', now());
+                        });
+                })
+                ->whereNull('payment_type')
+                ->whereNull('payment_gateway_id')
+                ->whereNull('link')
+                ->whereNull('gross_amount')
+                ->pluck('id');
+
+            if ($expiredCandidateIds->isNotEmpty()) {
+                $this->reservationService->releaseAndPruneExpiredUnpaidCarts($expiredCandidateIds);
+            }
+
+            $query = (clone $baseScope)->with($relations);
 
             if ($invoiceFilter !== '') {
                 $query->where('invoice', 'LIKE', '%'.$invoiceFilter.'%');
@@ -50,6 +78,13 @@ class OrderLookupController extends Controller
             $orders = $query->orderByDesc('created_at')
                 ->limit(20)
                 ->get()
+                ->reject(function (Cart $cart) {
+                    $isExpired = strtoupper((string) $cart->status) === Cart::STATUS_EXPIRED
+                        || (in_array($cart->status, Cart::ACTIVE_RESERVATION_STATUSES, true) && $cart->isReservationExpired());
+
+                    return $isExpired && ! $cart->hasEnteredPaymentProcess();
+                })
+                ->values()
                 ->map(function (Cart $cart) use ($request) {
                     $cart->total_quantity = $cart->hargaCarts->sum('quantity');
                     $cart->computed_total = $cart->gross_amount
@@ -73,11 +108,13 @@ class OrderLookupController extends Controller
                     }
 
                     $cart->continue_payment_url = null;
+                    $cart->can_cancel = false;
                     $isActivePending = in_array($cart->status, Cart::ACTIVE_RESERVATION_STATUSES, true)
                         && ($cart->expires_at === null || $cart->expires_at->isFuture());
                     if ($isActivePending) {
                         if ($this->ownershipService->requestOwnsCart($request, $cart)) {
                             $cart->continue_payment_url = $this->ownershipService->detailUrl($cart);
+                            $cart->can_cancel = true;
                         } elseif (filled($cart->link)) {
                             $cart->continue_payment_url = $cart->link;
                         }
@@ -119,6 +156,19 @@ class OrderLookupController extends Controller
                 $q->whereRaw('LOWER(ticket_recipient_email) = ?', [$email])
                     ->orWhereHas('users', function ($uq) use ($email) {
                         $uq->whereRaw('LOWER(email) = ?', [$email]);
+                    });
+            })
+            ->where(function ($q) {
+                $q->whereNotNull('payment_type')
+                    ->orWhereNotNull('payment_gateway_id')
+                    ->orWhereNotNull('link')
+                    ->orWhereNotNull('gross_amount')
+                    ->orWhere('status', Cart::STATUS_PENDING)
+                    ->orWhere(function ($active) {
+                        $active->whereIn('status', Cart::ACTIVE_RESERVATION_STATUSES)
+                            ->where(function ($exp) {
+                                $exp->whereNull('expires_at')->orWhere('expires_at', '>', now());
+                            });
                     });
             })
             ->when($invoice !== '', fn ($q) => $q->where('invoice', $invoice))

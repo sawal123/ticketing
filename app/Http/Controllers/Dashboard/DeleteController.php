@@ -58,6 +58,8 @@ class DeleteController extends Controller
                     $reservationService->cancelGuestReservation($cart->uid, $tokenHash);
                 } elseif (Auth::check() && filled(Auth::user()->email)) {
                     $reservationService->cancelGuestReservationByEmail($cart->uid, (string) Auth::user()->email);
+                } elseif (($verifiedLookupEmail = $ownershipService->verifiedOrderLookupEmail($request)) !== null) {
+                    $reservationService->cancelGuestReservationByEmail($cart->uid, $verifiedLookupEmail);
                 } else {
                     abort(404);
                 }

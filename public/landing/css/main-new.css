@@ -883,6 +883,20 @@ footer {
     line-height: 1.7;
     max-width: 220px;
 }
+.f-social-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.9;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.f-social-link:hover {
+    opacity: 1;
+    transform: translateY(-1px);
+}
+[data-theme="light"] .f-social-icon {
+    filter: invert(0.85) brightness(0.45);
+}
 
 .f-brand {
     margin-left: -150px !important;

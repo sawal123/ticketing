@@ -90,6 +90,37 @@ class CheckoutPaymentOtpService
             ]);
         }
 
+        if ($cart->isGuest()) {
+            $latestCartOtp = CheckoutPaymentOtp::query()
+                ->where('cart_uid', $cart->uid)
+                ->where('event_uid', $event->uid)
+                ->whereNull('consumed_at')
+                ->whereNull('user_uid')
+                ->latest('id')
+                ->first();
+
+            if ($latestCartOtp
+                && Schema::hasColumn('checkout_payment_otps', 'recipient_email')
+                && filled($latestCartOtp->recipient_email)
+                && strcasecmp((string) $latestCartOtp->recipient_email, $email) !== 0) {
+                if ($this->cooldownRemaining($latestCartOtp) > 0) {
+                    throw ValidationException::withMessages([
+                        'otp' => 'Tunggu sebentar sebelum meminta kode OTP ke alamat email lain.',
+                    ]);
+                }
+
+                CheckoutPaymentOtp::query()
+                    ->where('cart_uid', $cart->uid)
+                    ->where('event_uid', $event->uid)
+                    ->whereNull('consumed_at')
+                    ->whereNull('user_uid')
+                    ->update([
+                        'expires_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+            }
+        }
+
         $latestOtp = $this->getLatestOtp($cart, $user, $event, $email);
 
         if (! $latestOtp) {
@@ -146,6 +177,37 @@ class CheckoutPaymentOtpService
             throw ValidationException::withMessages([
                 'ticket_recipient_email' => 'Alamat email penerima OTP tidak valid.',
             ]);
+        }
+
+        if ($cart->isGuest()) {
+            $latestCartOtp = CheckoutPaymentOtp::query()
+                ->where('cart_uid', $cart->uid)
+                ->where('event_uid', $event->uid)
+                ->whereNull('consumed_at')
+                ->whereNull('user_uid')
+                ->latest('id')
+                ->first();
+
+            if ($latestCartOtp
+                && Schema::hasColumn('checkout_payment_otps', 'recipient_email')
+                && filled($latestCartOtp->recipient_email)
+                && strcasecmp((string) $latestCartOtp->recipient_email, $email) !== 0) {
+                if ($this->cooldownRemaining($latestCartOtp) > 0) {
+                    throw ValidationException::withMessages([
+                        'otp' => 'Tunggu sebentar sebelum meminta kode OTP ke alamat email lain.',
+                    ]);
+                }
+
+                CheckoutPaymentOtp::query()
+                    ->where('cart_uid', $cart->uid)
+                    ->where('event_uid', $event->uid)
+                    ->whereNull('consumed_at')
+                    ->whereNull('user_uid')
+                    ->update([
+                        'expires_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+            }
         }
 
         $latestOtp = $this->getLatestOtp($cart, $user, $event, $email);
