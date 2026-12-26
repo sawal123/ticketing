@@ -778,8 +778,8 @@ class EventActivationGuardTest extends TestCase
             'user_uid' => $tenant->uid,
             'event' => 'Activation Event '.$uid,
             'alamat' => 'Alamat Event',
-            'tanggal' => '2026-09-10 19:00:00',
-            'event_end' => '2026-09-10 22:00:00',
+            'tanggal' => now()->addDays(10)->setTime(19, 0)->format('Y-m-d H:i:s'),
+            'event_end' => now()->addDays(10)->setTime(22, 0)->format('Y-m-d H:i:s'),
             'venue_name' => 'Venue Event',
             'venue_address' => 'Jl. Event',
             'venue_city' => 'Jakarta',
@@ -790,7 +790,7 @@ class EventActivationGuardTest extends TestCase
             'pajak' => 0,
             'deskripsi' => 'Deskripsi event',
             'map' => 'https://maps.example.test/event',
-            'start_sale' => '2026-09-01 10:00:00',
+            'start_sale' => now()->subDay()->setTime(10, 0)->format('Y-m-d H:i:s'),
             'slug' => 'activation-'.Str::lower(Str::random(8)),
             'konfirmasi' => null,
             'payment_otp_enabled' => false,
@@ -801,8 +801,8 @@ class EventActivationGuardTest extends TestCase
     {
         return EventDate::create(array_merge([
             'uid' => $event->uid,
-            'start' => '2026-09-10 19:00',
-            'end' => '2026-09-10 22:00',
+            'start' => now()->addDays(10)->setTime(19, 0)->format('Y-m-d H:i'),
+            'end' => now()->addDays(10)->setTime(22, 0)->format('Y-m-d H:i'),
         ], $overrides));
     }
 
