@@ -139,7 +139,12 @@ class CartOwnershipService
             }
 
             if (Auth::check()) {
-                $userEmail = strtolower(trim((string) (Auth::user()->email ?? '')));
+                $authUser = Auth::user();
+                if (! $authUser || ! $authUser->hasVerifiedEmail()) {
+                    return false;
+                }
+
+                $userEmail = strtolower(trim((string) ($authUser->email ?? '')));
                 $buyerEmail = strtolower(trim((string) ($cart->buyerEmail() ?? '')));
 
                 return $userEmail !== '' && $buyerEmail !== '' && hash_equals($userEmail, $buyerEmail);

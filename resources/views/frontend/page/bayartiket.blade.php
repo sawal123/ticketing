@@ -529,15 +529,31 @@
                                 <tr class="ticket-row">
 
                                     <td>
-                                        <div class="ticket-tier-badge">{{ $hargaRow->kategori_harga }}</div>
+                                        <div class="ticket-tier-badge">
+                                            {{ $hargaRow->kategori_harga }}
+                                            @if ((int) ($hargaRow->bundle_size ?? 1) >= 2)
+                                                <span style="margin-left:6px;padding:2px 7px;border-radius:999px;background:rgba(79,70,229,0.12);color:#4f46e5;font-size:10px;font-weight:800;">
+                                                    PAKET {{ (int) $hargaRow->bundle_size }} TIKET
+                                                </span>
+                                            @endif
+                                            @if (($hargaRow->pricing_tier ?? null) === \App\Models\Harga::TIER_FLASH_SALE)
+                                                <span style="margin-left:6px;padding:2px 7px;border-radius:999px;background:rgba(225,29,72,0.14);color:#e11d48;font-size:10px;font-weight:800;">
+                                                    FLASH SALE
+                                                </span>
+                                            @elseif (($hargaRow->pricing_tier ?? null) === \App\Models\Harga::TIER_EARLY_BIRD)
+                                                <span style="margin-left:6px;padding:2px 7px;border-radius:999px;background:rgba(5,150,105,0.14);color:#059669;font-size:10px;font-weight:800;">
+                                                    EARLY BIRD
+                                                </span>
+                                            @endif
+                                        </div>
                                         <div class="ticket-qty-info">Rp
                                             {{ number_format($hargaRow->harga_ticket, 0, ',', '.') }} ×
                                             {{ $hargaRow->quantity }}
                                         </div>
                                         @php
-                                            $fee += $hargaRow->quantity;
+                                            $fee += $hargaRow->totalTicketEntries();
                                         @endphp
-                                        <div class="ticket-qty-sub">{{ $fee }} tiket · Harga per tiket</div>
+                                        <div class="ticket-qty-sub">{{ $fee }} tiket · Harga per paket/tiket</div>
                                     </td>
 
                                     <td class="ticket-total-cell">
@@ -555,6 +571,12 @@
                         <div class="ticket-count-pill">✓ Total {{ $fee }} Tiket</div>
                         <span style="font-size:12px;color:var(--muted);">Tiket akan dikirim via email</span>
                     </div>
+                    @if (! empty($seatCodes))
+                        <div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(99,102,241,0.08);border:1px solid rgba(99,102,241,0.22);font-size:12px;">
+                            <span style="font-weight:700;">Nomor Kursi:</span>
+                            <span style="font-weight:800;color:#4f46e5;">{{ implode(', ', $seatCodes) }}</span>
+                        </div>
+                    @endif
                 </div>
             </div>
 

@@ -98,6 +98,42 @@ class DashboardQrSectionTest extends TestCase
             ->assertViewHas('totalScans', 0);
     }
 
+    public function test_dedicated_qr_code_page_route_accessible_for_tenant_and_staff_and_supports_search(): void
+    {
+        $owner = $this->tenant();
+        $staff = $this->user([
+            'role' => 'staff',
+            'parent_uid' => $owner->uid,
+        ]);
+        $otherRoleUser = $this->user(['role' => 'user']);
+
+        $this->event($owner, ['event' => 'Konser Musik Malam', 'konfirmasi' => '1']);
+        $this->event($owner, ['event' => 'Workshop Fotografi', 'konfirmasi' => '1']);
+
+        $this->actingAs($owner)
+            ->get(route('dashboard.qr-code'))
+            ->assertOk()
+            ->assertSee('Pengelolaan QR Code Event')
+            ->assertSee('Konser Musik Malam')
+            ->assertSee('Workshop Fotografi');
+
+        $this->actingAs($staff)
+            ->get(route('dashboard.qr-code'))
+            ->assertOk()
+            ->assertSee('Pengelolaan QR Code Event')
+            ->assertSee('Konser Musik Malam');
+
+        $this->actingAs($otherRoleUser)
+            ->get(route('dashboard.qr-code'))
+            ->assertForbidden();
+
+        Livewire::actingAs($owner)
+            ->test(QrSection::class)
+            ->set('search', 'Workshop')
+            ->assertSee('Workshop Fotografi')
+            ->assertDontSee('Konser Musik Malam');
+    }
+
     private function tenant(array $overrides = []): User
     {
         return User::factory()->create(array_merge([

@@ -12,21 +12,27 @@ class LoginController extends Controller
 {
     public function index(Request $request)
     {
-        $credentials = $request->only('email', 'password');
-        $email = Str::lower(trim((string) $request->email));
+        $credentials = $request->validate([
+            'email' => ['required', 'email'],
+            'password' => ['required', 'string'],
+        ]);
+        $email = Str::lower(trim((string) $credentials['email']));
         $rateLimitKey = 'web-login:'.sha1($email.'|'.$request->ip());
+        $ipRateLimitKey = 'web-login-ip:'.sha1((string) $request->ip());
 
-        if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
+        if (RateLimiter::tooManyAttempts($rateLimitKey, 5) || RateLimiter::tooManyAttempts($ipRateLimitKey, 20)) {
             return redirect()->back()->with('success', 'Terlalu banyak percobaan login. Silakan coba lagi beberapa saat.');
         }
 
-        if (! Auth::attempt($credentials)) {
+        if (! Auth::attempt(['email' => $email, 'password' => $credentials['password']])) {
             RateLimiter::hit($rateLimitKey, 60);
+            RateLimiter::hit($ipRateLimitKey, 60);
 
             return redirect()->back()->with('success', 'Email atau password salah.');
         }
 
         RateLimiter::clear($rateLimitKey);
+        RateLimiter::clear($ipRateLimitKey);
         $role = strtolower((string) Auth::user()->role);
 
         if ($role === 'staff') {

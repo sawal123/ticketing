@@ -242,10 +242,14 @@ class EventCreate extends Component
             $slug = $event->slug;
         } else {
             $uid = (string) Str::uuid();
-            $slug = Str::slug($this->event).'-'.Str::random(5);
+            $slug = null;
         }
 
         $this->validate();
+
+        if (! $this->editingEventUid) {
+            $slug = $this->generateUniqueSlug((string) $this->event);
+        }
 
         $requestedRegistrationMode = Event::normalizeRegistrationMode($this->registration_mode);
 
@@ -914,5 +918,23 @@ class EventCreate extends Component
             'original_name' => $originalName,
             'mime' => $mime,
         ];
+    }
+
+    private function generateUniqueSlug(string $eventName): string
+    {
+        $baseSlug = Str::slug($eventName);
+        if ($baseSlug === '') {
+            $baseSlug = 'event';
+        }
+
+        $candidate = $baseSlug;
+        $counter = 2;
+
+        while (Event::query()->where('slug', $candidate)->exists()) {
+            $candidate = $baseSlug.'-'.$counter;
+            $counter++;
+        }
+
+        return $candidate;
     }
 }

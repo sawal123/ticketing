@@ -1,8 +1,20 @@
 <div>
-    <div class="mb-6">
-        <h2 class="text-2xl font-bold text-slate-800 dark:text-white">Manajemen Penarikan</h2>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Daftar permintaan penarikan saldo oleh talent atau
-            partner.</p>
+    <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h2 class="text-2xl font-bold text-slate-800 dark:text-white">Manajemen Penarikan</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Daftar permintaan penarikan saldo oleh talent atau
+                partner.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+            <x-admin.button wire:click="exportXlsx" wire:loading.attr="disabled" variant="secondary" icon="file-spreadsheet">
+                <span wire:loading.remove wire:target="exportXlsx">Rekap &amp; Excel (.xlsx)</span>
+                <span wire:loading wire:target="exportXlsx">Memproses...</span>
+            </x-admin.button>
+            <x-admin.button wire:click="exportCsv" wire:loading.attr="disabled" variant="secondary" icon="download">
+                <span wire:loading.remove wire:target="exportCsv">Export CSV</span>
+                <span wire:loading wire:target="exportCsv">Memproses...</span>
+            </x-admin.button>
+        </div>
     </div>
 
     <!-- Filters & Search -->

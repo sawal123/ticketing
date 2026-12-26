@@ -5,13 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\Cart;
 use App\Models\Category;
 use App\Models\Event;
-use App\Models\Harga;
 use App\Models\Landing;
 use App\Models\Slider;
 use App\Models\Term;
 use App\Models\TermAcceptance;
 use App\Services\Partners\PartnerReferralService;
 use App\Services\Tickets\CartOwnershipService;
+use App\Services\Tickets\EventSeatMapService;
 use App\Services\Tickets\GateTokenService;
 use App\Services\Tickets\TicketReservationService;
 use Carbon\Carbon;
@@ -59,6 +59,16 @@ class landingController extends Controller
             ->orderBy('created_at', 'desc')
             ->take(9)
             ->get();
+
+        if ($request->boolean('ajax_events')) {
+            return response()->json([
+                'html' => view('frontend.page.home.partials.event-cards', [
+                    'events' => $events,
+                ])->render(),
+                'activeCategory' => $activeCategory,
+                'activeFilter' => $activeFilter,
+            ]);
+        }
 
         $slide = Slider::all();
 
@@ -131,18 +141,32 @@ class landingController extends Controller
             $unpaidUrl = $unpaidTx ? $ownershipService->detailUrl($unpaidTx) : null;
         }
 
+        $seatMapService = app(EventSeatMapService::class);
+        $seatMapEnabled = $seatMapService->isEnabledForEvent($ticket);
+        $seatSections = $seatMapEnabled
+            ? $ticket->seats()->with('harga')->get()->groupBy('section')
+            : collect();
+        $seatedHargaIds = $seatMapEnabled ? $seatMapService->seatedHargaIds($ticket) : [];
+        $nonSeatedList = $seatMapEnabled
+            ? $hargas->reject(fn ($harga) => in_array((int) $harga->id, $seatedHargaIds, true))->values()
+            : $hargas;
+
         return view('frontend.page.ticket-new', [
             'title' => $ticket->event,
             'ticket' => $ticket,
             'tickets' => $ticket->talents,
             'list' => $hargas,
             'lists' => $hargas,
+            'nonSeatedList' => $nonSeatedList,
             'jmlhQty' => $reservedAndSoldTickets,
             'lowestTicketPrice' => $lowestTicketPrice,
             'hasUnpaid' => $unpaidTx ? true : false,
             'unpaidUid' => $unpaidTx->uid ?? null,
             'unpaidUrl' => $unpaidUrl,
             'activePartner' => $activePartner,
+            'seatMapEnabled' => $seatMapEnabled,
+            'seatSections' => $seatSections,
+            'seatedHargaIds' => $seatedHargaIds,
         ]);
     }
 
@@ -156,7 +180,7 @@ class landingController extends Controller
         return $query->where(function ($outer) use ($user, $normalizedEmail, $hasGuestColumn, $hasRecipientEmail, $hasCashesTable) {
             $outer->where('user_uid', $user->uid);
 
-            if ($normalizedEmail !== '' && ($hasRecipientEmail || $hasCashesTable)) {
+            if ($user->hasVerifiedEmail() && $normalizedEmail !== '' && ($hasRecipientEmail || $hasCashesTable)) {
                 $outer->orWhere(function ($guestQuery) use ($normalizedEmail, $hasGuestColumn, $hasRecipientEmail, $hasCashesTable) {
                     $guestQuery->where(function ($g) use ($hasGuestColumn) {
                         $g->whereNull('user_uid')

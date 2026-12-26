@@ -165,7 +165,7 @@
             <div>
                 <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 ml-1">Masa berlaku</label>
                 <select wire:model="duration_days"
-                    class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-2xl text-slate-900 dark:text-white">
+                    class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-2xl text-slate-900 dark:text-white">
                     @foreach ($durationOptions as $days)
                         <option value="{{ $days }}">{{ $days }} hari</option>
                     @endforeach
@@ -193,7 +193,7 @@
             <div>
                 <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 ml-1">Tambahan masa berlaku</label>
                 <select wire:model="extend_days"
-                    class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-2xl text-slate-900 dark:text-white">
+                    class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-2xl text-slate-900 dark:text-white">
                     @foreach ($durationOptions as $days)
                         <option value="{{ $days }}">+{{ $days }} hari</option>
                     @endforeach

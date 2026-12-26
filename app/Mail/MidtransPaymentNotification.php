@@ -5,6 +5,7 @@ namespace App\Mail;
 use App\Models\Cart;
 use App\Models\Event;
 use App\Models\User;
+use App\Services\Events\EventCalendarService;
 use App\Services\Tickets\GateTokenService;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
@@ -37,7 +38,7 @@ class MidtransPaymentNotification extends Mailable
     ) {
         $this->user = $user;
         $this->cart = $cart;
-        $this->event = Event::where('uid', $this->cart->event_uid)->select('event', 'tanggal')->firstOrFail();
+        $this->event = Event::where('uid', $this->cart->event_uid)->firstOrFail();
         $this->ticketUrl = URL::temporarySignedRoute(
             'online.ticket.show',
             $this->ticketUrlExpiresAt(),
@@ -77,6 +78,7 @@ class MidtransPaymentNotification extends Mailable
                 'manualCode' => $this->cart->gate_manual_code_hash
                     ? app(GateTokenService::class)->manualCodeForDisplay($this->cart)
                     : null,
+                'googleCalendarUrl' => app(EventCalendarService::class)->googleCalendarUrl($this->event),
                 'isResendTicket' => $this->isResend,
             ],
         );
@@ -90,7 +92,10 @@ class MidtransPaymentNotification extends Mailable
     public function attachments(): array
     {
         return [
-            // Attachment::fromPath(public_path('/pdf'))
+            Attachment::fromData(
+                fn () => app(EventCalendarService::class)->buildIcsContent($this->event, $this->cart, $this->ticketUrl),
+                'jadwal-event.ics'
+            )->withMime('text/calendar; charset=UTF-8; method=PUBLISH'),
         ];
     }
 

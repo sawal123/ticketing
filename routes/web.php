@@ -55,6 +55,7 @@ use App\Livewire\Admin\OrganizerApplicationIndex;
 use App\Livewire\Admin\PaymentGatewayIndex;
 use App\Livewire\Admin\PenarikanIndex;
 use App\Livewire\Admin\PenyewaDetail;
+use App\Livewire\Admin\QueueHealthIndex;
 use App\Livewire\Admin\SettingIndex;
 use App\Livewire\Admin\SliderIndex;
 use App\Livewire\Admin\SystemUpdateIndex;
@@ -71,11 +72,16 @@ use App\Livewire\Dashboard\EventCreate;
 use App\Livewire\Dashboard\EventDetail as DashboardEventDetail;
 use App\Livewire\Dashboard\EventIndex as DashboardEventIndex;
 use App\Livewire\Dashboard\HelpCenter;
+use App\Livewire\Dashboard\JualTiketOts;
 use App\Livewire\Dashboard\PartnerIndex;
 use App\Livewire\Dashboard\PenarikanIndex as DashboardPenarikanIndex;
+use App\Livewire\Dashboard\QrSection;
 use App\Livewire\Dashboard\SettingsIndex;
 use App\Livewire\Dashboard\StaffIndex;
+use App\Livewire\Dashboard\TanyaAgent;
 use App\Livewire\Dashboard\VoucherIndex;
+use App\Models\Event;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -164,6 +170,7 @@ Route::get('/penarikan/{uid}/transfer-proof', PenarikanTransferProofController::
     ->middleware('auth')
     ->name('penarikan.transfer-proof.show');
 Route::post('/api/callback', [TransactionController::class, 'callback'])
+    ->middleware('throttle:midtrans-callback')
     ->withoutMiddleware([
         VerifyCsrfToken::class,
         GlobalDataMiddleware::class,
@@ -248,6 +255,8 @@ Route::prefix('dashboard')
         // =========================================================
         Route::middleware(['roles:penyewa'])->group(function () {
             Route::get('/', DemoIndex::class)->name('dashboard');
+            Route::get('/tanya-agent', TanyaAgent::class)->name('dashboard.tanya-agent');
+            Route::get('/jual-tiket-ots/{uid}', JualTiketOts::class)->name('dashboard.jual-tiket-ots');
             Route::get('/voucher', VoucherIndex::class)->name('dashboard.voucher');
             Route::get('/penarikan', DashboardPenarikanIndex::class)->name('dashboard.penarikan');
             Route::get('/staff-index', StaffIndex::class)->name('dashboard.staff');
@@ -261,6 +270,7 @@ Route::prefix('dashboard')
 
         Route::middleware(['roles:penyewa,staff'])->group(function () {
             Route::get('/panduan', HelpCenter::class)->name('dashboard.help');
+            Route::get('/qr-code', QrSection::class)->name('dashboard.qr-code');
             Route::get('/event', DashboardEventIndex::class)->name('dashboard.event');
             Route::get('/event/create', EventCreate::class)->name('dashboard.event.create');
             Route::get('/event/edit/{uid}', EventCreate::class)->name('dashboard.event.edit');
@@ -348,10 +358,28 @@ Route::prefix('admin')
         Route::get('/category', CategoryIndex::class)->name('admin.category');
         Route::get('/fasilitas', FasilitasIndex::class)->name('admin.fasilitas');
         Route::get('/email-blast', EmailBlast::class)->name('admin.email-blast');
+        Route::get('/system-health', QueueHealthIndex::class)->name('admin.system-health');
         Route::get('/marketing-guide', MarketingGuideIndex::class)->name('admin.marketing-guide');
         Route::get('/marketing-guide/content', MarketingGuideContentEditor::class)->name('admin.marketing-guide.content');
         Route::get('/marketing-guide/content/preview', [MarketingGuideController::class, 'preview'])->name('admin.marketing-guide.content.preview');
         Route::get('/system-update', SystemUpdateIndex::class)->name('admin.system-update');
+        Route::get('/menu-events', function (Request $request) {
+            abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
+
+            $search = mb_substr(trim((string) $request->query('q', '')), 0, 100);
+            $escaped = addcslashes($search, '\\%_');
+
+            $events = Event::query()
+                ->select(['uid', 'event', 'tanggal', 'status'])
+                ->when($search !== '', function ($query) use ($escaped) {
+                    $query->where('event', 'like', "%{$escaped}%");
+                })
+                ->orderByDesc('created_at')
+                ->limit(20)
+                ->get();
+
+            return response()->json(['events' => $events]);
+        })->name('admin.menu-events');
 
         // =========================================================
         // LEGACY ADMIN (MOVED TO /old)

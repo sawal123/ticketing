@@ -476,7 +476,7 @@ class DashboardCashCheckoutTest extends TestCase
             ->assertDispatched('close-modal', fn ($event, $params) => ($params['name'] ?? null) === 'cash-transaction-success-modal')
             ->assertSet('cashTransactionResult', []);
 
-        // User clicks "Jual Tiket" again on dashboard header without refreshing page
+        // User checks updated POS events payload without refreshing page
         $component->call('openSellModal')
             ->assertDispatched('open-modal', fn ($event, $params) => ($params['name'] ?? null) === 'sell-modal')
             ->assertDispatched('pos-events-updated', function ($event, $params) {
@@ -484,7 +484,7 @@ class DashboardCashCheckoutTest extends TestCase
 
                 return count($events) === 1 && ($events[0]['tickets'][0]['remaining_stock'] ?? null) === 8;
             })
-            ->assertSee('wire:click="openSellModal"', false)
+            ->assertDontSee('wire:click="openSellModal"', false)
             ->assertSee('wire:ignore', false)
             ->assertSee('id="pos-data-payload"', false);
     }

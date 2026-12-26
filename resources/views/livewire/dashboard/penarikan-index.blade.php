@@ -13,6 +13,14 @@
                     Tur Penarikan
                 </x-admin.button>
             @endif
+            <x-admin.button wire:click="exportFinancialXlsx" wire:loading.attr="disabled" icon="file-spreadsheet" variant="secondary">
+                <span wire:loading.remove wire:target="exportFinancialXlsx">Rekap Keuangan (.xlsx)</span>
+                <span wire:loading wire:target="exportFinancialXlsx">Memproses...</span>
+            </x-admin.button>
+            <x-admin.button wire:click="exportFinancialCsv" wire:loading.attr="disabled" icon="download" variant="secondary">
+                <span wire:loading.remove wire:target="exportFinancialCsv">Export CSV</span>
+                <span wire:loading wire:target="exportFinancialCsv">Memproses...</span>
+            </x-admin.button>
             <x-admin.button data-tour="withdrawal-create" wire:click="openCreateModal" icon="plus" variant="primary">
                 Tarik Saldo
             </x-admin.button>

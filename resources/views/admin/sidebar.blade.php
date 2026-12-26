@@ -132,6 +132,12 @@
             <span class="text-sm font-medium">Email Blast</span>
         </a>
 
+        <a href="{{ route('admin.system-health') }}" wire:navigate
+            class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-all duration-200 {{ request()->routeIs('admin.system-health') ? 'active' : '' }}">
+            <i data-lucide="activity" class="w-5 h-5 flex-shrink-0"></i>
+            <span class="text-sm font-medium">Queue &amp; Health Check</span>
+        </a>
+
         <a href="{{ route('admin.setting') }}" wire:navigate
             class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-all duration-200 {{ request()->routeIs('admin.setting') ? 'active' : '' }}">
             <i data-lucide="settings" class="w-5 h-5 flex-shrink-0"></i>

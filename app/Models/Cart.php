@@ -185,6 +185,13 @@ class Cart extends Model
         return $this->hasOne(EventRegistration::class, 'cart_uid', 'uid');
     }
 
+    public function seats()
+    {
+        return $this->hasMany(EventSeat::class, 'cart_uid', 'uid')
+            ->orderBy('pos_y')
+            ->orderBy('pos_x');
+    }
+
     public function isReservationExpired(): bool
     {
         return $this->expires_at !== null && $this->expires_at->isPast();

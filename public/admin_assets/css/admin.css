@@ -180,3 +180,141 @@ html, body {
     background-color: #1e293b !important;
     border-color: #64748b !important;
 }
+
+/* Fallback border for Tailwind rounded selects that omit the explicit .border utility */
+select[class*="border-slate-"]:not(.border):not(.border-0):not(.border-2):not(.border-none),
+select[class*="border-gray-"]:not(.border):not(.border-0):not(.border-2):not(.border-none) {
+    border-style: solid;
+    border-width: 1px;
+}
+
+select[class*="rounded-"]:not([class*="border-"]):not(.border) {
+    border: 1px solid #e2e8f0;
+}
+
+.dark select[class*="rounded-"]:not([class*="border-"]):not(.border) {
+    border-color: #475569;
+}
+
+/* Tanya Agent AI Workspace */
+.tanya-agent-shell {
+    position: relative;
+    display: flex;
+    height: calc(100vh - 8rem);
+    min-height: 540px;
+}
+
+.tanya-agent-history {
+    position: fixed;
+    top: 4rem;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    width: 16.5rem;
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+}
+
+@media (min-width: 1024px) {
+    .tanya-agent-history {
+        position: static;
+        top: auto;
+        bottom: auto;
+        left: auto;
+        z-index: auto;
+        height: 100%;
+    }
+}
+
+.tanya-agent-main {
+    flex: 1 1 0%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.tanya-agent-orb {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    background: radial-gradient(circle at 30% 25%, #c084fc 0%, #6366f1 45%, #1e1b4b 88%);
+    box-shadow: 0 6px 18px rgba(99, 102, 241, 0.35), inset 0 2px 6px rgba(255, 255, 255, 0.35);
+}
+
+.tanya-agent-orb-sm {
+    width: 30px;
+    height: 30px;
+    border-radius: 10px;
+    gap: 3px;
+}
+
+.tanya-agent-orb-sm .tanya-agent-eye {
+    width: 3px;
+    height: 6px;
+}
+
+.tanya-agent-orb-lg {
+    width: 64px;
+    height: 64px;
+    border-radius: 20px;
+    gap: 7px;
+    box-shadow: 0 14px 32px rgba(99, 102, 241, 0.32), inset 0 3px 10px rgba(255, 255, 255, 0.4);
+}
+
+.tanya-agent-orb-lg .tanya-agent-eye {
+    width: 6px;
+    height: 13px;
+}
+
+@keyframes tanyaAgentRobotEyes {
+    0%, 38%, 48%, 84%, 100% {
+        transform: translate(0, 0) scaleY(1);
+    }
+    42%, 44% {
+        transform: translate(0, 0) scaleY(0.12);
+    }
+    56%, 66% {
+        transform: translate(2px, -0.5px) scaleY(1);
+    }
+    70%, 78% {
+        transform: translate(-2px, 0.5px) scaleY(1);
+    }
+}
+
+.tanya-agent-eye {
+    display: inline-block;
+    border-radius: 9999px;
+    background-color: #ffffff;
+    box-shadow: 0 0 6px rgba(255, 255, 255, 0.85);
+    animation: tanyaAgentRobotEyes 4.6s ease-in-out infinite;
+    transform-origin: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .tanya-agent-eye {
+        animation: none;
+    }
+}
+
+.tanya-agent-nav-pill {
+    gap: 0.75rem;
+}
+
+.tanya-agent-composer {
+    padding: 0.875rem 1rem;
+}
+
+.tanya-agent-composer textarea {
+    width: 100%;
+    padding: 0.375rem 0.5rem;
+    resize: none;
+}
+
+.tanya-agent-composer:focus-within {
+    border-color: #6366f1;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.14);
+}

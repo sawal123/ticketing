@@ -67,6 +67,10 @@
 
 <body class="bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 h-screen overflow-hidden">
 
+    @if (auth()->check() && auth()->user()->role === 'penyewa')
+        @livewire('layout.ots-event-picker')
+    @endif
+
     <div class="flex h-full">
         <!-- SIDEBAR OVERLAY (MOBILE) -->
         <div id="sidebarOverlay"

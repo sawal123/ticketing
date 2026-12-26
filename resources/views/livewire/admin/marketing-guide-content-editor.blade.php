@@ -264,7 +264,7 @@
                         Block</label>
                     @if ($editingBlockId === null)
                         <select wire:change="switchBlockType($event.target.value)"
-                            class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-2xl text-slate-900 dark:text-white">
+                            class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-2xl text-slate-900 dark:text-white">
                             @foreach ($blockTypes as $t)
                                 <option value="{{ $t }}" @selected($blockType === $t)>{{ $t }}
                                 </option>
@@ -342,7 +342,7 @@
                             <div class="mt-2">
                                 <label class="block text-[10px] text-slate-400 uppercase mb-1">Icon</label>
                                 <select x-model="data.cta.icon"
-                                    class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-xl text-slate-900 dark:text-white text-sm">
+                                    class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-xl text-slate-900 dark:text-white text-sm">
                                     <option value="">- tidak ada -</option>
                                     @foreach ($iconWhitelist as $icon)
                                         <option value="{{ $icon }}">{{ $icon }}</option>
@@ -357,7 +357,7 @@
                             <label
                                 class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 ml-1">Icon</label>
                             <select x-model="data.icon"
-                                class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-2xl text-slate-900 dark:text-white">
+                                class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-2xl text-slate-900 dark:text-white">
                                 @foreach ($iconWhitelist as $icon)
                                     <option value="{{ $icon }}">{{ $icon }}</option>
                                 @endforeach
@@ -443,7 +443,7 @@
                                     <div>
                                         <label class="block text-[10px] text-slate-400 uppercase mb-1">Icon</label>
                                         <select x-model="item.icon"
-                                            class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-xl text-slate-900 dark:text-white text-sm">
+                                            class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-xl text-slate-900 dark:text-white text-sm">
                                             @foreach ($iconWhitelist as $icon)
                                                 <option value="{{ $icon }}">{{ $icon }}</option>
                                             @endforeach
@@ -476,7 +476,7 @@
                         <div class="flex items-center gap-3">
                             <label class="text-xs font-bold text-slate-500 uppercase">Kolom</label>
                             <select x-model.number="data.columns"
-                                class="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 rounded-xl text-slate-900 dark:text-white text-sm">
+                                class="px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-xl text-slate-900 dark:text-white text-sm">
                                 <option :value="2">2 kolom</option>
                                 <option :value="3">3 kolom</option>
                             </select>
@@ -509,7 +509,7 @@
                                     <div>
                                         <label class="block text-[10px] text-slate-400 uppercase mb-1">Icon</label>
                                         <select x-model="item.icon"
-                                            class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-xl text-slate-900 dark:text-white text-sm">
+                                            class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-xl text-slate-900 dark:text-white text-sm">
                                             @foreach ($iconWhitelist as $icon)
                                                 <option value="{{ $icon }}">{{ $icon }}</option>
                                             @endforeach
@@ -683,7 +683,7 @@
                             <label
                                 class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2 ml-1">Icon</label>
                             <select x-model="data.icon"
-                                class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-xl text-slate-900 dark:text-white text-sm">
+                                class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-xl text-slate-900 dark:text-white text-sm">
                                 @foreach ($iconWhitelist as $icon)
                                     <option value="{{ $icon }}">{{ $icon }}</option>
                                 @endforeach
@@ -726,7 +726,7 @@
                                 <div>
                                     <label class="block text-[10px] text-slate-400 uppercase mb-1">Icon</label>
                                     <select x-model="data.cta.icon"
-                                        class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-xl text-slate-900 dark:text-white text-sm">
+                                        class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-xl text-slate-900 dark:text-white text-sm">
                                         <option value="">- tidak ada -</option>
                                         @foreach ($iconWhitelist as $icon)
                                             <option value="{{ $icon }}">{{ $icon }}</option>
@@ -736,7 +736,7 @@
                                 <div>
                                     <label class="block text-[10px] text-slate-400 uppercase mb-1">Variant</label>
                                     <select x-model="data.cta.variant"
-                                        class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border-0 ring-1 ring-slate-200 dark:ring-slate-600 focus:ring-2 focus:ring-indigo-600 rounded-xl text-slate-900 dark:text-white text-sm">
+                                        class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-600 focus:outline-none focus:ring-2 focus:ring-indigo-500 rounded-xl text-slate-900 dark:text-white text-sm">
                                         <option value="primary">Primary</option>
                                         <option value="secondary">Secondary</option>
                                         <option value="cta">CTA</option>

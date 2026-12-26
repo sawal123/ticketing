@@ -15,6 +15,7 @@ use App\Models\VoucherReservation;
 use App\Models\VoucherUsage;
 use App\Services\Payments\MidtransPaymentLinkService;
 use App\Services\Registrations\CheckoutRegistrationService;
+use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -26,9 +27,9 @@ class TicketReservationService
 {
     public const RESERVATION_MINUTES = 15;
 
-    public function reserveForUserEvent(Event $event, string $userUid, array $items): array
+    public function reserveForUserEvent(Event $event, string $userUid, array $items, array $seatIds = []): array
     {
-        return DB::transaction(function () use ($event, $userUid, $items) {
+        return DB::transaction(function () use ($event, $userUid, $items, $seatIds) {
             User::where('uid', $userUid)->lockForUpdate()->firstOrFail();
 
             $expiredCarts = Cart::where('event_uid', $event->uid)
@@ -60,7 +61,7 @@ class TicketReservationService
             }
 
             return [
-                'cart' => $this->reserve($event, $userUid, $items),
+                'cart' => $this->reserve($event, $userUid, $items, [], $seatIds),
                 'created' => true,
             ];
         }, 3);
@@ -70,9 +71,10 @@ class TicketReservationService
         Event $event,
         string $guestSessionKeyHash,
         string $guestTokenHash,
-        array $items
+        array $items,
+        array $seatIds = []
     ): array {
-        return DB::transaction(function () use ($event, $guestSessionKeyHash, $guestTokenHash, $items) {
+        return DB::transaction(function () use ($event, $guestSessionKeyHash, $guestTokenHash, $items, $seatIds) {
             $expiredCarts = Cart::where('event_uid', $event->uid)
                 ->where('is_guest', true)
                 ->where('guest_session_key', $guestSessionKeyHash)
@@ -108,7 +110,7 @@ class TicketReservationService
                     'is_guest' => true,
                     'guest_session_key' => $guestSessionKeyHash,
                     'guest_token_hash' => $guestTokenHash,
-                ]),
+                ], $seatIds),
                 'created' => true,
             ];
         }, 3);
@@ -407,7 +409,7 @@ class TicketReservationService
         return $cart;
     }
 
-    public function reserve(Event $event, ?string $userUid, array $items, array $guestAttributes = []): Cart
+    public function reserve(Event $event, ?string $userUid, array $items, array $guestAttributes = [], array $seatIds = []): Cart
     {
         if ($event->status !== 'active' || (string) $event->konfirmasi !== '1') {
             throw ValidationException::withMessages([
@@ -415,7 +417,35 @@ class TicketReservationService
             ]);
         }
 
-        return DB::transaction(function () use ($event, $userUid, $items, $guestAttributes) {
+        if (filled($event->start_sale)) {
+            try {
+                if (Carbon::parse((string) $event->start_sale)->isFuture()) {
+                    throw ValidationException::withMessages([
+                        'event_uid' => 'Penjualan tiket untuk event ini belum dibuka.',
+                    ]);
+                }
+            } catch (\Throwable $exception) {
+                if ($exception instanceof ValidationException) {
+                    throw $exception;
+                }
+            }
+        }
+
+        if (filled($event->event_end)) {
+            try {
+                if (Carbon::parse((string) $event->event_end)->isPast()) {
+                    throw ValidationException::withMessages([
+                        'event_uid' => 'Penjualan tiket untuk event ini sudah berakhir.',
+                    ]);
+                }
+            } catch (\Throwable $exception) {
+                if ($exception instanceof ValidationException) {
+                    throw $exception;
+                }
+            }
+        }
+
+        return DB::transaction(function () use ($event, $userUid, $items, $guestAttributes, $seatIds) {
             $hargaIds = collect($items)->pluck('harga_id')->unique()->sort()->values()->all();
             $hargas = Harga::whereIn('id', $hargaIds)
                 ->where('uid', $event->uid)
@@ -451,11 +481,39 @@ class TicketReservationService
                         'quantity' => "Stok tiket {$harga->kategori} baru saja habis.",
                     ]);
                 }
+
+                $tier = $harga->activePricingTier();
+                if ($tier === Harga::TIER_FLASH_SALE) {
+                    $remainingFlash = $harga->remainingFlashSaleQuota();
+                    if ($remainingFlash !== null && (int) $item['quantity'] > $remainingFlash) {
+                        throw ValidationException::withMessages([
+                            'quantity' => "Sisa kuota Flash Sale untuk {$harga->kategori} hanya {$remainingFlash} tiket.",
+                        ]);
+                    }
+                } elseif ($tier === Harga::TIER_EARLY_BIRD) {
+                    $remainingEarlyBird = $harga->remainingEarlyBirdQuota();
+                    if ($remainingEarlyBird !== null && (int) $item['quantity'] > $remainingEarlyBird) {
+                        throw ValidationException::withMessages([
+                            'quantity' => "Sisa kuota Early Bird untuk {$harga->kategori} hanya {$remainingEarlyBird} tiket.",
+                        ]);
+                    }
+                }
             }
+
+            $tierSnapshotByHargaId = [];
+            $priceSnapshotByHargaId = [];
+            $hasFlashClaimColumn = Schema::hasColumn('hargas', 'flash_sale_claimed_qty');
 
             foreach ($items as $item) {
                 $harga = $hargas->get($item['harga_id']);
+                $tier = $harga->activePricingTier();
+                $tierSnapshotByHargaId[$harga->id] = $tier;
+                $priceSnapshotByHargaId[$harga->id] = $harga->effectivePrice();
+
                 $harga->reserved_qty = (int) $harga->reserved_qty + (int) $item['quantity'];
+                if ($tier === Harga::TIER_FLASH_SALE && $hasFlashClaimColumn) {
+                    $harga->flash_sale_claimed_qty = (int) ($harga->flash_sale_claimed_qty ?? 0) + (int) $item['quantity'];
+                }
                 $harga->save();
             }
 
@@ -468,21 +526,34 @@ class TicketReservationService
                 'expires_at' => now()->addMinutes(self::RESERVATION_MINUTES),
             ], $guestAttributes));
 
+            $hasHargaCartTier = Schema::hasColumn('harga_carts', 'pricing_tier');
+            $hasHargaCartBundleSize = Schema::hasColumn('harga_carts', 'bundle_size');
+
             foreach ($items as $index => $item) {
                 $harga = $hargas->get($item['harga_id']);
-
-                HargaCart::create([
+                $rowAttributes = [
                     'uid' => $cart->uid,
                     'orderBy' => $item['order_by'] ?? ($index + 1),
                     'event_uid' => $event->uid,
                     'harga_id' => $harga->id,
                     'quantity' => (int) $item['quantity'],
-                    'harga_ticket' => $harga->effectivePrice(),
+                    'harga_ticket' => $priceSnapshotByHargaId[$harga->id] ?? $harga->effectivePrice(),
                     'kategori_harga' => $harga->kategori,
                     'voucher' => null,
                     'disc' => 0,
-                ]);
+                ];
+
+                if ($hasHargaCartTier) {
+                    $rowAttributes['pricing_tier'] = $tierSnapshotByHargaId[$harga->id] ?? Harga::TIER_NORMAL;
+                }
+                if ($hasHargaCartBundleSize) {
+                    $rowAttributes['bundle_size'] = $harga->bundleSize();
+                }
+
+                HargaCart::create($rowAttributes);
             }
+
+            app(EventSeatMapService::class)->lockSeatsForCartLocked($event, $cart, $seatIds, $items);
 
             return $cart;
         }, 3);
@@ -523,19 +594,10 @@ class TicketReservationService
         }
 
         $items = $this->lockHargaRowsForCart($cart);
-
-        foreach ($items as $item) {
-            $harga = $item->masterHarga;
-
-            if (! $harga) {
-                continue;
-            }
-
-            $harga->reserved_qty = max(0, (int) $harga->reserved_qty - (int) $item->quantity);
-            $harga->save();
-        }
+        $this->releaseStockRows($items);
 
         $this->releaseVoucherReservationLocked($cart);
+        app(EventSeatMapService::class)->releaseSeatsForCartLocked($cart);
 
         $cart->status = $status;
         $cart->reservation_released_at = now();
@@ -626,6 +688,7 @@ class TicketReservationService
             }
 
             $this->releaseVoucherReservationLocked($cart);
+            app(EventSeatMapService::class)->releaseSeatsForCartLocked($cart);
 
             $cart->status = Cart::STATUS_PAYMENT_REVIEW;
             $cart->reservation_released_at = $cart->reservation_released_at ?: now();
@@ -665,6 +728,7 @@ class TicketReservationService
         $cart->midtrans_status = Cart::STATUS_SUCCESS;
         $cart->save();
 
+        app(EventSeatMapService::class)->markSeatsSoldForCartLocked($cart);
         app(GateTokenService::class)->ensureTicketAccessReady($cart);
 
         Transaction::updateOrCreate(
@@ -754,6 +818,8 @@ class TicketReservationService
 
     protected function releaseStockRows(Collection $items): void
     {
+        $hasFlashClaimColumn = Schema::hasColumn('hargas', 'flash_sale_claimed_qty');
+
         foreach ($items as $item) {
             $harga = $item->masterHarga;
 
@@ -762,6 +828,12 @@ class TicketReservationService
             }
 
             $harga->reserved_qty = max(0, (int) $harga->reserved_qty - (int) $item->quantity);
+
+            if ($hasFlashClaimColumn
+                && (string) ($item->pricing_tier ?? '') === Harga::TIER_FLASH_SALE) {
+                $harga->flash_sale_claimed_qty = max(0, (int) ($harga->flash_sale_claimed_qty ?? 0) - (int) $item->quantity);
+            }
+
             $harga->save();
         }
     }

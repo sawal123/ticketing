@@ -157,6 +157,8 @@ class DashboardPenyewaLingeringBugsTest extends TestCase
 
         Livewire::actingAs($tenant)
             ->test(PartnerIndex::class)
+            ->assertSee('max-w-3xl', false)
+            ->assertSee('flex items-center gap-3 cursor-pointer pt-1', false)
             ->set('name', '  Partner A  ')
             ->set('email', 'PARTNER@EXAMPLE.TEST')
             ->set('city', 'Jakarta')

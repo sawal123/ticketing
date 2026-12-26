@@ -29,13 +29,23 @@ class RouteServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('checkout', function (Request $request) {
-            return Limit::perMinute(12)->by($request->user()?->id ?: $request->session()->getId());
+            return [
+                Limit::perMinute(12)->by($request->user()?->id ?: $request->session()->getId()),
+                Limit::perMinute(15)->by('ip:'.$request->ip()),
+            ];
         });
 
         RateLimiter::for('paynow', function (Request $request) {
             $cartUid = $request->input('cart_uid', $request->input('cartUid', $request->session()->getId()));
 
-            return Limit::perMinute(10)->by(($request->user()?->id ?: 'guest').':'.$cartUid);
+            return [
+                Limit::perMinute(10)->by(($request->user()?->id ?: 'guest').':'.$cartUid),
+                Limit::perMinute(25)->by('ip:'.$request->ip()),
+            ];
+        });
+
+        RateLimiter::for('midtrans-callback', function (Request $request) {
+            return Limit::perMinute(120)->by($request->ip());
         });
 
         RateLimiter::for('gate-manual', function (Request $request) {
@@ -45,9 +55,12 @@ class RouteServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('scanner-login', function (Request $request) {
-            $email = strtolower((string) $request->input('email', ''));
+            $email = strtolower(trim((string) $request->input('email', '')));
 
-            return Limit::perMinute(5)->by($email.':'.$request->ip());
+            return [
+                Limit::perMinute(5)->by($email.':'.$request->ip()),
+                Limit::perMinute(20)->by('ip:'.$request->ip()),
+            ];
         });
 
         RateLimiter::for('scanner-google-exchange', function (Request $request) {

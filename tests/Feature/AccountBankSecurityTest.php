@@ -6,8 +6,14 @@ use App\Http\Middleware\GlobalDataMiddleware;
 use App\Http\Middleware\LogActivityMiddleware;
 use App\Livewire\Dashboard\SettingsIndex;
 use App\Models\Bank;
+use App\Models\BankIndonesia;
+use App\Models\District;
 use App\Models\ProfileEmailChangeOtp;
+use App\Models\Provinsi;
+use App\Models\Regency;
 use App\Models\User;
+use App\Models\Village;
+use Database\Seeders\IndonesiaRegionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
@@ -391,6 +397,138 @@ class AccountBankSecurityTest extends TestCase
             ->assertForbidden();
 
         $this->assertSame('Owner Name', $bank->fresh()->nama);
+    }
+
+    public function test_settings_bank_modal_uses_searchable_combobox_and_deduplicates_banks(): void
+    {
+        $tenant = $this->user(['password' => Hash::make('Password123')]);
+
+        BankIndonesia::forceCreate(['name' => 'ANZ PANIN BANK', 'code' => '061']);
+        BankIndonesia::forceCreate(['name' => 'ANZ PANIN BANK', 'code' => '061A']);
+        BankIndonesia::forceCreate(['name' => 'BANK BCA', 'code' => '014']);
+
+        $component = Livewire::actingAs($tenant)->test(SettingsIndex::class);
+
+        $availableBanks = $component->viewData('available_banks');
+        $this->assertCount(2, $availableBanks);
+        $this->assertSame(['ANZ PANIN BANK', 'BANK BCA'], $availableBanks->pluck('name')->all());
+
+        $component->assertSeeHtml('settings-bank-combobox')
+            ->assertSeeHtml('Cari nama bank')
+            ->assertSeeHtml('role="listbox"')
+            ->assertDontSeeHtml('<select wire:model="bank_name"');
+
+        $component->set('bank_name', 'BANK BCA')
+            ->set('nomor_rekening', '8880001234')
+            ->set('nama_rekening', 'Tenant Bank Holder')
+            ->set('bank_current_password', 'Password123')
+            ->call('saveBank')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('banks', [
+            'uid_user' => $tenant->uid,
+            'bank' => 'BANK BCA',
+            'norek' => '8880001234',
+            'nama' => 'Tenant Bank Holder',
+        ]);
+    }
+
+    public function test_settings_profile_cascades_and_validates_indonesia_regions(): void
+    {
+        $tenant = $this->user(['kota' => 'SUMATERA UTARA']);
+        $freshTenant = $this->user(['kota' => '-']);
+
+        Provinsi::create(['code' => '11', 'name' => 'Aceh']);
+        Provinsi::create(['code' => '12', 'name' => 'Sumatera Utara']);
+
+        Regency::create(['province_code' => '11', 'code' => '11.01', 'name' => 'Kabupaten Aceh Selatan']);
+        Regency::create(['province_code' => '12', 'code' => '12.01', 'name' => 'Kabupaten Nias']);
+        Regency::create(['province_code' => '12', 'code' => '12.75', 'name' => 'Kota Medan']);
+
+        District::create(['regency_code' => '11.01', 'code' => '11.01.01', 'name' => 'Bakongan']);
+        District::create(['regency_code' => '12.75', 'code' => '12.75.01', 'name' => 'Medan Baru']);
+
+        Village::create(['district_code' => '11.01.01', 'code' => '11.01.01.2001', 'name' => 'Keude Bakongan']);
+        Village::create(['district_code' => '12.75.01', 'code' => '12.75.01.1001', 'name' => 'Babura']);
+
+        // Legacy kota value ('SUMATERA UTARA') pre-fills province_code automatically
+        Livewire::actingAs($tenant)
+            ->test(SettingsIndex::class)
+            ->assertSet('province_code', '12')
+            ->assertSee('Wilayah Domisili')
+            ->assertSee('Pilih sekarang');
+
+        $component = Livewire::actingAs($freshTenant)->test(SettingsIndex::class);
+
+        $this->assertCount(2, $component->viewData('provinces'));
+        $this->assertCount(0, $component->viewData('regencies'));
+
+        // Selecting province narrows regencies and clears lower selections
+        $component->set('province_code', '12');
+        $this->assertSame(['12.01', '12.75'], $component->viewData('regencies')->pluck('code')->all());
+
+        // Rejects mismatched regency from another province
+        $component->set('regency_code', '11.01')
+            ->call('updateProfile')
+            ->assertHasErrors('regency_code');
+
+        // Selecting regency narrows districts; rejects cross-regency district
+        $component->set('regency_code', '12.75');
+        $this->assertSame(['12.75.01'], $component->viewData('districts')->pluck('code')->all());
+
+        $component->set('district_code', '11.01.01')
+            ->call('updateProfile')
+            ->assertHasErrors('district_code');
+
+        // Selecting district narrows villages; rejects cross-district village
+        $component->set('district_code', '12.75.01');
+        $this->assertSame(['12.75.01.1001'], $component->viewData('villages')->pluck('code')->all());
+
+        $component->set('village_code', '11.01.01.2001')
+            ->call('updateProfile')
+            ->assertHasErrors('village_code');
+
+        // Valid full 4-level cascade saves structured codes/names & summary kota
+        $component->set('village_code', '12.75.01.1001')
+            ->call('updateProfile')
+            ->assertHasNoErrors()
+            ->assertDispatched('profile-saved')
+            ->assertSee('Tersimpan');
+
+        $freshTenant->refresh();
+        $this->assertSame('12', $freshTenant->province_code);
+        $this->assertSame('Sumatera Utara', $freshTenant->province_name);
+        $this->assertSame('12.75', $freshTenant->regency_code);
+        $this->assertSame('Kota Medan', $freshTenant->regency_name);
+        $this->assertSame('12.75.01', $freshTenant->district_code);
+        $this->assertSame('Medan Baru', $freshTenant->district_name);
+        $this->assertSame('12.75.01.1001', $freshTenant->village_code);
+        $this->assertSame('Babura', $freshTenant->village_name);
+        $this->assertSame('Babura, Medan Baru, Kota Medan, Sumatera Utara', $freshTenant->kota);
+
+        // Switching province resets child selections cleanly
+        $component->set('province_code', '11')
+            ->assertSet('regency_code', null)
+            ->assertSet('district_code', null)
+            ->assertSet('village_code', null);
+    }
+
+    public function test_indonesia_region_seeder_loads_complete_hierarchy_idempotently(): void
+    {
+        Provinsi::create(['name' => 'SUMATERA UTARA']);
+
+        $this->seed(IndonesiaRegionSeeder::class);
+        $this->seed(IndonesiaRegionSeeder::class);
+
+        $this->assertSame(38, Provinsi::count());
+        $this->assertSame(514, Regency::count());
+        $this->assertSame(7285, District::count());
+        $this->assertSame(83762, Village::count());
+
+        $sumut = Provinsi::where('code', '12')->first();
+        $this->assertNotNull($sumut);
+        $this->assertSame('Sumatera Utara', $sumut->name);
+        $this->assertSame(33, $sumut->regencies()->count());
     }
 
     private function user(array $overrides = []): User

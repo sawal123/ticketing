@@ -1691,6 +1691,53 @@ class DashboardEventCreateTest extends TestCase
         $this->assertSame($initialCoverFiles, Storage::disk('public')->allFiles('cover'));
     }
 
+    public function test_create_event_generates_clean_slug_without_random_suffix_and_handles_collisions(): void
+    {
+        $tenant = $this->tenant();
+        $category = Category::create(['name' => 'Music', 'slug' => 'music']);
+
+        $create = function (string $title) use ($tenant, $category): void {
+            Livewire::actingAs($tenant)
+                ->test(EventCreate::class)
+                ->set('event', $title)
+                ->set('fee', 0)
+                ->set('start_sale', '2026-09-01 10:00')
+                ->set('event_start', '2026-09-10 19:00')
+                ->set('event_end', '2026-09-10 22:00')
+                ->set('venue_name', 'Istora Senayan')
+                ->set('venue_address', 'Jl. Pintu Satu Senayan')
+                ->set('venue_city', 'Jakarta Pusat')
+                ->set('venue_province', 'DKI Jakarta')
+                ->set('cover', UploadedFile::fake()->image('cover.jpg'))
+                ->set('deskripsi', 'Deskripsi event utama')
+                ->set('category_id', $category->id)
+                ->set('organizer_name', 'PT Event Nusantara')
+                ->set('responsible_name', 'Sawalinto')
+                ->set('responsible_position', 'Project Manager')
+                ->set('phone', '081234567890')
+                ->set('email', 'organizer@example.test')
+                ->set('address', 'Alamat penyelenggara lengkap')
+                ->set('bank_name', 'Bank Central Asia')
+                ->set('account_number', '1234567890')
+                ->set('account_holder_name', 'PT Event Nusantara')
+                ->set('bank_book', UploadedFile::fake()->create('bank-book.pdf', 256, 'application/pdf'))
+                ->set('document_number', '001/SP-EVENT/VIII/2026')
+                ->set('document_date', '2026-08-20')
+                ->set('organizer_letter', UploadedFile::fake()->create('organizer-letter.pdf', 256, 'application/pdf'))
+                ->set('responsible_identity', UploadedFile::fake()->create('responsible-identity.pdf', 128, 'application/pdf'))
+                ->call('save')
+                ->assertHasNoErrors();
+        };
+
+        $create('Event KU');
+        $first = Event::where('event', 'Event KU')->firstOrFail();
+        $this->assertSame('event-ku', $first->slug);
+
+        $create('Event KU');
+        $second = Event::where('event', 'Event KU')->orderByDesc('id')->firstOrFail();
+        $this->assertSame('event-ku-2', $second->slug);
+    }
+
     private function tenant(array $overrides = []): User
     {
         return User::factory()->create(array_merge([
