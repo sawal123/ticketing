@@ -113,12 +113,25 @@
 
         <!-- TICKET PANEL -->
 
+        @php
+            $eventSalesClosed = ! $ticket->isTicketPurchaseOpen();
+            $eventSalesClosedMessage = $ticket->hasEnded()
+                ? 'Penjualan tiket untuk event ini sudah berakhir.'
+                : (! $ticket->hasSalesStarted()
+                    ? 'Penjualan tiket untuk event ini belum dibuka.'
+                    : ($ticket->status !== 'active' ? 'Penjualan tiket untuk event ini telah ditutup.' : null));
+        @endphp
+
         <div class="ticket-panel gap-2">
             <div class="panel-header">✦ Ticket Kategori</div>
 
             @if (session('error'))
                 <div class="alert alert-danger">
                     {{ session('error') }}
+                </div>
+            @elseif ($eventSalesClosed && $eventSalesClosedMessage)
+                <div class="alert alert-danger" style="margin-bottom:10px;">
+                    {{ $eventSalesClosedMessage }}
                 </div>
             @endif
 
@@ -389,6 +402,11 @@
             </div>
 
             <div class="offcanvas-body small text-start" style="flex:1;min-height:0;display:flex;flex-direction:column;">
+                @if ($eventSalesClosed && $eventSalesClosedMessage)
+                    <div class="alert alert-danger" style="margin-bottom:10px;">
+                        {{ $eventSalesClosedMessage }}
+                    </div>
+                @endif
                 <form action="{{ url('/checkout') }}" method="post" class="ticket-purchase-form" style="flex:1;min-height:0;display:flex;flex-direction:column;">
                     <input type="hidden" name="event_uid" value="{{ $ticket->uid }}">
 
@@ -603,6 +621,7 @@
         // Ambil semua elemen total dan tombol checkout (baik Desktop maupun Mobile)
         const totalDisplays = document.querySelectorAll(".total");
         const checkButtons = document.querySelectorAll(".checkButton");
+        const isEventSalesClosed = {{ $eventSalesClosed ? 'true' : 'false' }};
         const isSeatMapMode = {{ ! empty($seatMapEnabled) && ! empty($seatSections) && $seatSections->isNotEmpty() ? 'true' : 'false' }};
         const selectedSeatMap = new Map();
 
@@ -681,7 +700,7 @@
             });
 
             checkButtons.forEach(btn => {
-                btn.disabled = (totalQty <= 0);
+                btn.disabled = isEventSalesClosed || (totalQty <= 0);
             });
 
             // Update state tombol plus berdasarkan limit kategori masing-masing (data-max per wrapper)
@@ -706,6 +725,10 @@
 
         // 🔥 EVENT LISTENER UNTUK KLIK (DELEGASI)
         document.addEventListener("click", function(e) {
+            if (isEventSalesClosed) {
+                return;
+            }
+
             const seatBtn = e.target.closest(".seat-btn");
             if (seatBtn && seatBtn.getAttribute("data-available") === "1") {
                 const seatId = seatBtn.getAttribute("data-seat-id");
@@ -888,6 +911,11 @@
         // Daftarkan listener ke semua form checkout (Desktop & Mobile)
         checkoutForms.forEach(form => {
             form.addEventListener('submit', function(e) {
+                if (isEventSalesClosed) {
+                    e.preventDefault();
+                    return false;
+                }
+
                 if (hasUnpaid) {
                     return showUnpaidWarning(e);
                 }

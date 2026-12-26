@@ -89,6 +89,7 @@ class GuestCheckoutFlowTest extends TestCase
         $page = $this->get(route('checkout.guest.show', ['uid' => $cart->uid]));
         $page->assertOk();
         $page->assertSee('Informasi Pembeli');
+        $page->assertSee('btn-checkout-login');
         $page->assertSee('Login atau daftar');
         $page->assertSee('ticket_recipient_email');
         $page->assertSee('ticket_holder_name');

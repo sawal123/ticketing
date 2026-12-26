@@ -48,7 +48,7 @@
                                     $isSelectable = $seat->status === \App\Models\EventSeat::STATUS_AVAILABLE
                                         && $sectionHarga
                                         && $sectionHarga->status === 'active'
-                                        && $ticket->status === 'active';
+                                        && $ticket->isTicketPurchaseOpen();
                                     $stateClass = match ($seat->status) {
                                         \App\Models\EventSeat::STATUS_AVAILABLE => $isSelectable ? 'is-available' : 'is-locked',
                                         \App\Models\EventSeat::STATUS_DISABLED => 'is-disabled',

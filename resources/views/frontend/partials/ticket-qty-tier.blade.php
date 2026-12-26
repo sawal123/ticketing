@@ -3,12 +3,14 @@
     $qty = $tierItem->qty;
     $sold = $jmlhQty[$kategori] ?? 0;
     $effectiveMax = $tierItem->effectiveMaxOrderQty();
+    $salesNotStarted = $ticket->status === 'active' && ! $ticket->hasEnded() && ! $ticket->hasSalesStarted();
+    $canPurchaseTier = $sold < $qty && $tierItem->status === 'active' && $ticket->isTicketPurchaseOpen();
 @endphp
 
 <div class="{{ $wrapperClass ?? 'ticket-tier' }}">
     @include('frontend.partials.ticket-tier-meta', ['item' => $tierItem])
 
-    @if ($sold < $qty && $tierItem->status === 'active' && $ticket->status === 'active')
+    @if ($canPurchaseTier)
         <div class="qty-control ticket-quantity-control input-wrapper"
             data-target="quantity{{ $tierIndex }}" data-price="{{ $tierItem->effectivePrice() }}"
             data-max="{{ $effectiveMax }}">
@@ -40,6 +42,6 @@
             </button>
         </div>
     @else
-        <div class="sold-out-badge">Sold Out</div>
+        <div class="sold-out-badge">{{ $salesNotStarted && $sold < $qty && $tierItem->status === 'active' ? 'Belum Dibuka' : 'Sold Out' }}</div>
     @endif
 </div>

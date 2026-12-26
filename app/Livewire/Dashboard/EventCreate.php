@@ -4,11 +4,15 @@ namespace App\Livewire\Dashboard;
 
 use App\Models\Agreement;
 use App\Models\Category;
+use App\Models\District;
 use App\Models\Event;
 use App\Models\EventBankAccount;
 use App\Models\EventDocument;
 use App\Models\EventOrganizer;
 use App\Models\Fasilitas;
+use App\Models\Provinsi;
+use App\Models\Regency;
+use App\Models\Village;
 use App\Services\Agreements\AgreementVersioningService;
 use App\Services\SecureImageStorage;
 use Carbon\Carbon;
@@ -46,6 +50,18 @@ class EventCreate extends Component
     public $venue_city;
 
     public $venue_province;
+
+    public $venue_province_code;
+
+    public $venue_regency_code;
+
+    public $venue_district_code;
+
+    public $venue_district;
+
+    public $venue_village_code;
+
+    public $venue_village;
 
     public $map;
 
@@ -127,6 +143,13 @@ class EventCreate extends Component
             $this->venue_address = $eventData->venue_address ?: $eventData->alamat;
             $this->venue_city = $eventData->venue_city;
             $this->venue_province = $eventData->venue_province;
+            $this->venue_province_code = $eventData->venue_province_code ?? null;
+            $this->venue_regency_code = $eventData->venue_regency_code ?? null;
+            $this->venue_district_code = $eventData->venue_district_code ?? null;
+            $this->venue_district = $eventData->venue_district ?? null;
+            $this->venue_village_code = $eventData->venue_village_code ?? null;
+            $this->venue_village = $eventData->venue_village ?? null;
+            $this->hydrateVenueRegionCodesFromLegacyText();
             $this->map = $eventData->map;
             $this->existingCover = $eventData->cover;
             $this->deskripsi = $eventData->deskripsi;
@@ -195,6 +218,12 @@ class EventCreate extends Component
             'venue_address' => 'required|string|max:500',
             'venue_city' => 'required|string|max:255',
             'venue_province' => 'required|string|max:255',
+            'venue_province_code' => 'nullable|string|max:10',
+            'venue_regency_code' => 'nullable|string|max:10',
+            'venue_district_code' => 'nullable|string|max:15',
+            'venue_district' => 'nullable|string|max:150',
+            'venue_village_code' => 'nullable|string|max:20',
+            'venue_village' => 'nullable|string|max:150',
             'map' => 'nullable|url',
             'cover' => SecureImageStorage::rules(! $this->editingEventUid),
             'deskripsi' => 'required|string',
@@ -247,6 +276,69 @@ class EventCreate extends Component
 
         $this->validate();
 
+        $venueProvince = null;
+        $venueRegency = null;
+        $venueDistrict = null;
+        $venueVillage = null;
+
+        if (filled($this->venue_province_code)) {
+            $venueProvince = Schema::hasTable('provinsis')
+                ? Provinsi::query()->where('code', $this->venue_province_code)->first()
+                : null;
+            if (! $venueProvince) {
+                $this->addError('venue_province_code', 'Provinsi tidak valid.');
+
+                return null;
+            }
+        }
+
+        if (filled($this->venue_regency_code)) {
+            $venueRegency = ($venueProvince && Schema::hasTable('regencies'))
+                ? Regency::query()
+                    ->where('code', $this->venue_regency_code)
+                    ->where('province_code', $venueProvince->code)
+                    ->first()
+                : null;
+            if (! $venueProvince || ! $venueRegency) {
+                $this->addError('venue_regency_code', 'Kabupaten/Kota tidak sesuai dengan provinsi yang dipilih.');
+
+                return null;
+            }
+        }
+
+        if (filled($this->venue_district_code)) {
+            $venueDistrict = ($venueRegency && Schema::hasTable('districts'))
+                ? District::query()
+                    ->where('code', $this->venue_district_code)
+                    ->where('regency_code', $venueRegency->code)
+                    ->first()
+                : null;
+            if (! $venueRegency || ! $venueDistrict) {
+                $this->addError('venue_district_code', 'Kecamatan tidak sesuai dengan kabupaten/kota yang dipilih.');
+
+                return null;
+            }
+        }
+
+        if (filled($this->venue_village_code)) {
+            $venueVillage = ($venueDistrict && Schema::hasTable('villages'))
+                ? Village::query()
+                    ->where('code', $this->venue_village_code)
+                    ->where('district_code', $venueDistrict->code)
+                    ->first()
+                : null;
+            if (! $venueDistrict || ! $venueVillage) {
+                $this->addError('venue_village_code', 'Kelurahan/Desa tidak sesuai dengan kecamatan yang dipilih.');
+
+                return null;
+            }
+        }
+
+        $resolvedProvinceName = $venueProvince?->name ?? $this->venue_province;
+        $resolvedCityName = $venueRegency?->name ?? $this->venue_city;
+        $resolvedDistrictName = $venueDistrict?->name ?? $this->venue_district;
+        $resolvedVillageName = $venueVillage?->name ?? $this->venue_village;
+
         if (! $this->editingEventUid) {
             $slug = $this->generateUniqueSlug((string) $this->event);
         }
@@ -280,8 +372,10 @@ class EventCreate extends Component
         $legacyAddress = collect([
             $this->venue_name,
             $this->venue_address,
-            $this->venue_city,
-            $this->venue_province,
+            $resolvedVillageName,
+            $resolvedDistrictName,
+            $resolvedCityName,
+            $resolvedProvinceName,
         ])->filter(fn ($value) => filled($value))->implode(', ');
 
         $coverName = $this->existingCover;
@@ -311,8 +405,8 @@ class EventCreate extends Component
             'event_end' => $eventEnd->format('Y-m-d H:i:s'),
             'venue_name' => $this->venue_name,
             'venue_address' => $this->venue_address,
-            'venue_city' => $this->venue_city,
-            'venue_province' => $this->venue_province,
+            'venue_city' => $resolvedCityName,
+            'venue_province' => $resolvedProvinceName,
             'fee' => $this->fee,
             'start_sale' => Carbon::parse($this->start_sale)->format('Y-m-d H:i:s'),
             'deskripsi' => $this->deskripsi,
@@ -320,6 +414,17 @@ class EventCreate extends Component
             'cover' => $coverName,
             'registration_mode' => $requestedRegistrationMode,
         ];
+
+        if (Schema::hasColumn('events', 'venue_province_code')) {
+            $eventData['venue_province_code'] = $venueProvince?->code;
+            $eventData['venue_regency_code'] = $venueRegency?->code;
+            $eventData['venue_district_code'] = $venueDistrict?->code;
+            $eventData['venue_district'] = $resolvedDistrictName;
+        }
+        if (Schema::hasColumn('events', 'venue_village_code')) {
+            $eventData['venue_village_code'] = $venueVillage?->code;
+            $eventData['venue_village'] = $resolvedVillageName;
+        }
 
         if (Schema::hasColumn('events', 'mou_tier')) {
             $eventData['mou_tier'] = $this->mou_tier;
@@ -527,9 +632,160 @@ class EventCreate extends Component
         // Sync Fasilitas
         $event->fasilitas()->sync($this->selectedFasilitas);
 
-        session()->flash('message', $this->editingEventUid ? 'Event berhasil diperbarui.' : 'Event berhasil diajukan dan sedang menunggu persetujuan admin.');
+        if ($this->editingEventUid) {
+            $this->existingCover = $coverName;
+            $this->cover = null;
+            $this->existingBankBookPath = $bankBookPath;
+            $this->existingBankBookOriginalName = $bankBookOriginalName;
+            $this->bank_book = null;
+            $this->existingOrganizerLetterPath = $organizerLetterPath;
+            $this->existingOrganizerLetterOriginalName = $organizerLetterOriginalName;
+            $this->organizer_letter = null;
+            $this->existingResponsibleIdentityOriginalName = $responsibleIdentityOriginalName;
+            $this->responsible_identity = null;
+            $this->venue_province = $resolvedProvinceName;
+            $this->venue_city = $resolvedCityName;
+            $this->venue_district = $resolvedDistrictName;
+            $this->venue_village = $resolvedVillageName;
+
+            $this->dispatch('event-updated');
+
+            return null;
+        }
+
+        session()->flash('message', 'Event berhasil diajukan dan sedang menunggu persetujuan admin.');
 
         return redirect()->route('dashboard.event.edit', $uid);
+    }
+
+    public function updatedVenueProvinceCode($value): void
+    {
+        $this->venue_province_code = $value ?: null;
+        $this->venue_regency_code = null;
+        $this->venue_district_code = null;
+        $this->venue_district = null;
+        $this->venue_village_code = null;
+        $this->venue_village = null;
+        $this->venue_city = null;
+        $this->venue_province = $this->venue_province_code && Schema::hasTable('provinsis')
+            ? Provinsi::query()->where('code', $this->venue_province_code)->value('name')
+            : null;
+        $this->resetValidation(['venue_province_code', 'venue_regency_code', 'venue_district_code', 'venue_village_code', 'venue_province', 'venue_city']);
+    }
+
+    public function updatedVenueRegencyCode($value): void
+    {
+        $this->venue_regency_code = $value ?: null;
+        $this->venue_district_code = null;
+        $this->venue_district = null;
+        $this->venue_village_code = null;
+        $this->venue_village = null;
+        $this->venue_city = $this->venue_regency_code && Schema::hasTable('regencies')
+            ? Regency::query()->where('code', $this->venue_regency_code)->value('name')
+            : null;
+        $this->resetValidation(['venue_regency_code', 'venue_district_code', 'venue_village_code', 'venue_city']);
+    }
+
+    public function updatedVenueDistrictCode($value): void
+    {
+        $this->venue_district_code = $value ?: null;
+        $this->venue_village_code = null;
+        $this->venue_village = null;
+        $this->venue_district = $this->venue_district_code && Schema::hasTable('districts')
+            ? District::query()->where('code', $this->venue_district_code)->value('name')
+            : null;
+        $this->resetValidation(['venue_district_code', 'venue_district', 'venue_village_code', 'venue_village']);
+    }
+
+    public function updatedVenueVillageCode($value): void
+    {
+        $this->venue_village_code = $value ?: null;
+        $this->venue_village = $this->venue_village_code && Schema::hasTable('villages')
+            ? Village::query()->where('code', $this->venue_village_code)->value('name')
+            : null;
+        $this->resetValidation(['venue_village_code', 'venue_village']);
+    }
+
+    private function hydrateVenueRegionCodesFromLegacyText(): void
+    {
+        if (! $this->venue_province_code && filled($this->venue_province) && Schema::hasTable('provinsis')) {
+            $normalizedProvince = mb_strtoupper(trim((string) preg_replace('/^(PROVINSI|PROV\.?)\s+/i', '', (string) $this->venue_province)));
+            $synonyms = [
+                'SUMUT' => '12',
+                'SUMBAR' => '13',
+                'SUMSEL' => '16',
+                'JABAR' => '32',
+                'JATENG' => '33',
+                'JATIM' => '35',
+                'JAKARTA' => '31',
+                'DKI JAKARTA' => '31',
+                'DI YOGYAKARTA' => '34',
+                'DAERAH ISTIMEWA YOGYAKARTA' => '34',
+                'DIY' => '34',
+                'NANGGROE ACEH DARUSSALAM' => '11',
+                'BANGKA BELITUNG' => '19',
+                'KEPRI' => '21',
+                'KALBAR' => '61',
+                'KALSEL' => '63',
+                'KALTIM' => '64',
+                'SULUT' => '71',
+                'SULSEL' => '73',
+                'NTB' => '52',
+                'NTT' => '53',
+            ];
+
+            if (isset($synonyms[$normalizedProvince])) {
+                $this->venue_province_code = Provinsi::query()->where('code', $synonyms[$normalizedProvince])->value('code');
+            } else {
+                $this->venue_province_code = Provinsi::query()
+                    ->whereNotNull('code')
+                    ->get(['code', 'name'])
+                    ->first(fn (Provinsi $province): bool => mb_strtoupper(trim((string) $province->name)) === $normalizedProvince)
+                    ?->code;
+            }
+        }
+
+        if ($this->venue_province_code && ! $this->venue_regency_code && filled($this->venue_city) && Schema::hasTable('regencies')) {
+            $normalizedCity = mb_strtoupper(trim((string) $this->venue_city));
+            $strippedCity = mb_strtoupper(trim((string) preg_replace('/^(KOTA|KABUPATEN|KAB\.?)\s+/i', '', (string) $this->venue_city)));
+
+            $regencies = Regency::query()
+                ->where('province_code', $this->venue_province_code)
+                ->get(['code', 'name']);
+
+            $matchedRegency = $regencies->first(fn (Regency $regency): bool => mb_strtoupper(trim((string) $regency->name)) === $normalizedCity);
+            if (! $matchedRegency && $strippedCity !== '') {
+                $candidates = $regencies->filter(function (Regency $regency) use ($strippedCity): bool {
+                    $candidateStripped = mb_strtoupper(trim((string) preg_replace('/^(KOTA|KABUPATEN|KAB\.?)\s+/i', '', (string) $regency->name)));
+
+                    return $candidateStripped === $strippedCity;
+                });
+
+                if ($candidates->count() === 1) {
+                    $matchedRegency = $candidates->first();
+                }
+            }
+
+            $this->venue_regency_code = $matchedRegency?->code;
+        }
+
+        if ($this->venue_regency_code && ! $this->venue_district_code && filled($this->venue_district) && Schema::hasTable('districts')) {
+            $normalizedDistrict = mb_strtoupper(trim((string) preg_replace('/^(KECAMATAN|KEC\.?)\s+/i', '', (string) $this->venue_district)));
+            $this->venue_district_code = District::query()
+                ->where('regency_code', $this->venue_regency_code)
+                ->get(['code', 'name'])
+                ->first(fn (District $district): bool => mb_strtoupper(trim((string) $district->name)) === $normalizedDistrict)
+                ?->code;
+        }
+
+        if ($this->venue_district_code && ! $this->venue_village_code && filled($this->venue_village) && Schema::hasTable('villages')) {
+            $normalizedVillage = mb_strtoupper(trim((string) preg_replace('/^(KELURAHAN|DESA|KEL\.?)\s+/i', '', (string) $this->venue_village)));
+            $this->venue_village_code = Village::query()
+                ->where('district_code', $this->venue_district_code)
+                ->get(['code', 'name'])
+                ->first(fn (Village $village): bool => mb_strtoupper(trim((string) $village->name)) === $normalizedVillage)
+                ?->code;
+        }
     }
 
     public function render()
@@ -540,6 +796,34 @@ class EventCreate extends Component
             $registrationModeLocked = $event?->registrationModeLocked() ?? false;
         }
 
+        $venueProvinces = Schema::hasTable('provinsis')
+            ? Provinsi::query()
+                ->whereNotNull('code')
+                ->orderBy('name', 'asc')
+                ->get(['id', 'code', 'name'])
+            : collect();
+
+        $venueRegencies = ($this->venue_province_code && Schema::hasTable('regencies'))
+            ? Regency::query()
+                ->where('province_code', $this->venue_province_code)
+                ->orderBy('name', 'asc')
+                ->get(['id', 'province_code', 'code', 'name'])
+            : collect();
+
+        $venueDistricts = ($this->venue_province_code && $this->venue_regency_code && Schema::hasTable('districts'))
+            ? District::query()
+                ->where('regency_code', $this->venue_regency_code)
+                ->orderBy('name', 'asc')
+                ->get(['id', 'regency_code', 'code', 'name'])
+            : collect();
+
+        $venueVillages = ($this->venue_province_code && $this->venue_regency_code && $this->venue_district_code && Schema::hasTable('villages'))
+            ? Village::query()
+                ->where('district_code', $this->venue_district_code)
+                ->orderBy('name', 'asc')
+                ->get(['id', 'district_code', 'code', 'name'])
+            : collect();
+
         return view('livewire.dashboard.event-create', [
             'categories' => Category::all(),
             'fasilitasData' => Fasilitas::all(),
@@ -548,6 +832,10 @@ class EventCreate extends Component
             'registrationModeOptions' => Event::registrationModeOptions(),
             'registrationModeLocked' => $registrationModeLocked,
             'currentRegistrationModeLabel' => Event::registrationModeLabel($this->registration_mode),
+            'venueProvinces' => $venueProvinces,
+            'venueRegencies' => $venueRegencies,
+            'venueDistricts' => $venueDistricts,
+            'venueVillages' => $venueVillages,
         ]);
     }
 

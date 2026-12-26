@@ -209,13 +209,14 @@
     flex-shrink: 0;
     align-self: flex-start;
     margin-top: 2px;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(239, 68, 68, 0.1);
+    border: 1px solid rgba(239, 68, 68, 0.28);
     border-radius: 50px;
     padding: 6px 14px;
     font-family: "Space Mono", monospace;
     font-size: 9.5px;
-    color: #c3bdd6;
+    font-weight: 700;
+    color: #ef4444;
     letter-spacing: 1.2px;
     text-transform: uppercase;
     white-space: nowrap;

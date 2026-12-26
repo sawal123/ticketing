@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -44,6 +45,12 @@ class Event extends Model
         'venue_address',
         'venue_city',
         'venue_province',
+        'venue_province_code',
+        'venue_regency_code',
+        'venue_district_code',
+        'venue_district',
+        'venue_village_code',
+        'venue_village',
         'status',
         'cover',
         'fee',
@@ -94,6 +101,39 @@ class Event extends Model
     public function isVisibleOnLanding(): bool
     {
         return (bool) ($this->show_on_landing ?? true);
+    }
+
+    public function hasEnded(): bool
+    {
+        if (blank($this->event_end)) {
+            return false;
+        }
+
+        try {
+            return Carbon::parse((string) $this->event_end)->isPast();
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
+    public function hasSalesStarted(): bool
+    {
+        if (blank($this->start_sale)) {
+            return true;
+        }
+
+        try {
+            return ! Carbon::parse((string) $this->start_sale)->isFuture();
+        } catch (\Throwable) {
+            return true;
+        }
+    }
+
+    public function isTicketPurchaseOpen(): bool
+    {
+        return $this->status === 'active'
+            && $this->hasSalesStarted()
+            && ! $this->hasEnded();
     }
 
     public static function globalLiteMouConfig(): array

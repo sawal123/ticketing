@@ -159,7 +159,7 @@
                                 <div style="font-size:13px;color:var(--text);line-height:1.5;">
                                     Biar lebih cepat — login atau daftar supaya nggak perlu isi data diri berulang kali!
                                 </div>
-                                <a href="{{ route('login') }}" style="display:inline-flex;align-items:center;padding:8px 14px;border-radius:999px;font-size:12px;font-weight:700;text-decoration:none;background:rgba(61,217,196,0.18);color:#3dd9c4;border:1px solid rgba(61,217,196,0.35);white-space:nowrap;">
+                                <a href="{{ route('login') }}" class="btn-checkout-login">
                                     Login atau daftar
                                 </a>
                             </div>
