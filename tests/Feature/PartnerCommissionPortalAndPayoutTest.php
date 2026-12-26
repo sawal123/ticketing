@@ -113,6 +113,10 @@ class PartnerCommissionPortalAndPayoutTest extends TestCase
         $response->assertSee($cart2->invoice);
         $response->assertSee('Lunas');
         $response->assertSee('Menunggu Transfer');
+        $response->assertSee('partner-portal-hero');
+        $response->assertSee('partner-portal-copy-btn');
+        $response->assertSee('Salin Link Promosi');
+        $response->assertDontSee('data-lucide=');
     }
 
     public function test_partner_portal_returns_404_for_invalid_token(): void
@@ -145,6 +149,9 @@ class PartnerCommissionPortalAndPayoutTest extends TestCase
         $component = Livewire::actingAs($tenant)
             ->test(PartnerIndex::class)
             ->call('openTransactionsModal', $partner->id);
+
+        $component->assertSeeHtml('max-w-3xl')
+            ->assertSeeHtml('p-4 rounded-xl border border-slate-200');
 
         $this->assertFalse((bool) $cart->fresh()->partner_commission_settled);
 

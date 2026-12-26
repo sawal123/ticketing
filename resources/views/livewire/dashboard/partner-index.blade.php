@@ -182,7 +182,7 @@
     </x-admin.card>
 
     <!-- Create/Edit Modal -->
-    <x-admin.modal name="partner-modal" title="{{ $isEditMode ? 'Edit Partner' : 'Tambah Partner' }}" icon="users" maxWidth="xl">
+    <x-admin.modal name="partner-modal" title="{{ $isEditMode ? 'Edit Partner' : 'Tambah Partner' }}" icon="users" maxWidth="3xl" :viewportScroll="true">
         <form wire:submit.prevent="save" class="space-y-4">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <x-admin.input label="Nama Partner" wire:model="name" placeholder="Masukan nama.."
@@ -270,7 +270,7 @@
                     </div>
                 </div>
 
-                <label x-show="discountType !== ''" x-cloak class="flex items-center gap-2.5 cursor-pointer pt-1">
+                <label x-show="discountType !== ''" x-cloak class="flex items-center gap-3 cursor-pointer pt-1">
                     <input type="checkbox" wire:model="allow_promo_tickets"
                         class="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
                     <span class="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -352,49 +352,53 @@
 
     <!-- Partner Transactions & Commission Modal -->
     <x-admin.modal name="partner-transactions-modal"
-        title="Rekap Komisi & Payout Partner: {{ $selectedPartnerName }}" icon="receipt" maxWidth="4xl">
-        <div class="space-y-4">
+        title="Rekap Komisi & Payout Partner: {{ $selectedPartnerName }}" icon="receipt" maxWidth="3xl" :viewportScroll="true">
+        <div class="flex flex-col gap-4">
             <!-- Header Ringkasan Partner & Payout -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                <div class="bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-1.5">
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500">Kode Referensi:</span>
-                        <strong class="font-mono text-indigo-600 dark:text-indigo-400">{{ $selectedPartnerReferensi }}</strong>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div class="bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col gap-2">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-slate-500 dark:text-slate-400">Kode Referensi:</span>
+                        <strong class="font-mono text-indigo-600 dark:text-indigo-400 text-right">{{ $selectedPartnerReferensi }}</strong>
                     </div>
-                    <div class="flex items-center justify-between">
-                        <span class="text-slate-500">Rekening Tujuan Payout:</span>
-                        <strong class="text-slate-800 dark:text-slate-200">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-slate-500 dark:text-slate-400">Rekening Tujuan Payout:</span>
+                        <strong class="text-slate-800 dark:text-slate-200 text-right">
                             {{ ($selectedPartnerBankInfo['bank'] ?? '-') !== '-' ? ($selectedPartnerBankInfo['bank'] . ' - ' . $selectedPartnerBankInfo['account_number'] . ' a.n ' . $selectedPartnerBankInfo['account_name']) : 'Belum diisi' }}
                         </strong>
                     </div>
                     @if (!empty($selectedPartnerBankInfo['portal_url']))
-                        <div class="pt-1 flex items-center justify-between border-t border-slate-200 dark:border-slate-700">
-                            <span class="text-slate-500">Portal Mandiri Partner:</span>
+                        <div class="pt-2 flex items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-700">
+                            <span class="text-slate-500 dark:text-slate-400">Portal Mandiri Partner:</span>
                             <a href="{{ $selectedPartnerBankInfo['portal_url'] }}" target="_blank"
                                 class="inline-flex items-center gap-1 font-semibold text-indigo-600 dark:text-indigo-400 hover:underline">
                                 <span>Buka Portal</span>
-                                <i data-lucide="external-link" class="w-3 h-3"></i>
+                                <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M15 3h6v6"></path>
+                                    <path d="M10 14 21 3"></path>
+                                    <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+                                </svg>
                             </a>
                         </div>
                     @endif
                 </div>
 
-                <div class="bg-slate-50 dark:bg-slate-800/70 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
-                    <div class="flex items-center justify-between font-bold">
+                <div class="bg-slate-50 dark:bg-slate-900/50 p-4 rounded-xl border border-slate-200 dark:border-slate-700 flex flex-col gap-2">
+                    <div class="flex items-center justify-between gap-3 font-bold">
                         <span class="text-slate-600 dark:text-slate-300">Total Seluruh Komisi:</span>
                         <span class="text-indigo-600 dark:text-indigo-400 text-sm">
                             Rp {{ number_format(collect($partnerTransactions)->sum('partner_commission_amount'), 0, ',', '.') }}
                         </span>
                     </div>
-                    <div class="flex items-center justify-between text-xs">
+                    <div class="flex items-center justify-between gap-3 text-xs">
                         <span class="text-emerald-600 dark:text-emerald-400 font-medium">Sudah Ditransfer (Lunas):</span>
-                        <span class="font-bold text-emerald-600">
+                        <span class="font-bold text-emerald-600 dark:text-emerald-400">
                             Rp {{ number_format(collect($partnerTransactions)->where('partner_commission_settled', true)->sum('partner_commission_amount'), 0, ',', '.') }}
                         </span>
                     </div>
-                    <div class="flex items-center justify-between text-xs">
+                    <div class="flex items-center justify-between gap-3 text-xs">
                         <span class="text-amber-600 dark:text-amber-400 font-medium">Menunggu Pembayaran:</span>
-                        <span class="font-bold text-amber-600">
+                        <span class="font-bold text-amber-600 dark:text-amber-400">
                             Rp {{ number_format(collect($partnerTransactions)->where('partner_commission_settled', false)->sum('partner_commission_amount'), 0, ',', '.') }}
                         </span>
                     </div>
@@ -403,12 +407,15 @@
                         $unpaidCount = collect($partnerTransactions)->where('partner_commission_settled', false)->where('partner_commission_amount', '>', 0)->count();
                     @endphp
                     @if ($unpaidCount > 0 && $selectedPartnerId)
-                        <div class="pt-1 flex justify-end">
+                        <div class="pt-2 flex justify-end border-t border-slate-200 dark:border-slate-700">
                             <button type="button"
                                 wire:click="markAllCommissionsPaid({{ $selectedPartnerId }})"
                                 wire:loading.attr="disabled"
-                                class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition">
-                                <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-700 transition cursor-pointer">
+                                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M18 6 7 17l-5-5"></path>
+                                    <path d="m22 10-7.5 7.5L13 16"></path>
+                                </svg>
                                 <span>Tandai Semua Lunas ({{ $unpaidCount }})</span>
                             </button>
                         </div>
@@ -417,44 +424,46 @@
             </div>
 
             <!-- Tabel Transaksi & Pelacakan Komisi -->
-            <div class="overflow-x-auto max-h-[50vh] border border-slate-200 dark:border-slate-700 rounded-xl">
+            <div class="overflow-x-auto max-h-[50vh] border border-slate-200 dark:border-slate-700 rounded-xl bg-white dark:bg-slate-800">
                 <table class="w-full text-xs text-left">
-                    <thead class="text-[10px] uppercase tracking-wider text-slate-400 bg-slate-50 dark:bg-slate-800/80 sticky top-0 border-b border-slate-200 dark:border-slate-700">
+                    <thead class="text-[10px] uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60 sticky top-0 border-b border-slate-200 dark:border-slate-700">
                         <tr>
-                            <th class="py-2.5 px-3">Invoice & Tanggal</th>
-                            <th class="py-2.5 px-3">Pembeli</th>
-                            <th class="py-2.5 px-3 text-center">Tiket</th>
-                            <th class="py-2.5 px-3 text-right">Omzet</th>
-                            <th class="py-2.5 px-3 text-right">Komisi</th>
-                            <th class="py-2.5 px-3 text-center">Status Payout</th>
-                            <th class="py-2.5 px-3 text-right">Aksi</th>
+                            <th class="py-3 px-4 font-semibold">Invoice & Tanggal</th>
+                            <th class="py-3 px-4 font-semibold">Pembeli</th>
+                            <th class="py-3 px-4 font-semibold text-center">Tiket</th>
+                            <th class="py-3 px-4 font-semibold text-right">Omzet</th>
+                            <th class="py-3 px-4 font-semibold text-right">Komisi</th>
+                            <th class="py-3 px-4 font-semibold text-center">Status Payout</th>
+                            <th class="py-3 px-4 font-semibold text-right">Aksi</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50">
+                    <tbody class="divide-y divide-slate-100 dark:divide-slate-700">
                         @forelse ($partnerTransactions as $trx)
-                            <tr class="hover:bg-slate-50/50 dark:hover:bg-slate-800/40 transition">
-                                <td class="py-2.5 px-3">
+                            <tr class="hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+                                <td class="py-3 px-4">
                                     <div class="font-mono font-bold text-slate-700 dark:text-slate-200">{{ $trx['invoice'] }}</div>
                                     <div class="text-[10px] text-slate-400">{{ $trx['paid_at'] }}</div>
                                 </td>
-                                <td class="py-2.5 px-3">
+                                <td class="py-3 px-4">
                                     <div class="font-semibold text-slate-800 dark:text-slate-200">{{ $trx['buyer_name'] }}</div>
                                     <div class="text-[10px] text-slate-400">{{ $trx['buyer_email'] }}</div>
                                 </td>
-                                <td class="py-2.5 px-3 text-center font-bold">{{ $trx['qty'] }}</td>
-                                <td class="py-2.5 px-3 text-right">
-                                    <div class="font-semibold">Rp {{ number_format($trx['gross_amount'], 0, ',', '.') }}</div>
+                                <td class="py-3 px-4 text-center font-bold text-slate-800 dark:text-slate-200">{{ $trx['qty'] }}</td>
+                                <td class="py-3 px-4 text-right">
+                                    <div class="font-semibold text-slate-800 dark:text-slate-200">Rp {{ number_format($trx['gross_amount'], 0, ',', '.') }}</div>
                                     @if ($trx['partner_discount_amount'] > 0)
                                         <div class="text-[10px] text-amber-600">Diskon -Rp {{ number_format($trx['partner_discount_amount'], 0, ',', '.') }}</div>
                                     @endif
                                 </td>
-                                <td class="py-2.5 px-3 text-right font-bold text-emerald-600 dark:text-emerald-400">
+                                <td class="py-3 px-4 text-right font-bold text-emerald-600 dark:text-emerald-400">
                                     Rp {{ number_format($trx['partner_commission_amount'], 0, ',', '.') }}
                                 </td>
-                                <td class="py-2.5 px-3 text-center">
+                                <td class="py-3 px-4 text-center">
                                     @if ($trx['partner_commission_settled'])
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-                                            <i data-lucide="check" class="w-3 h-3"></i>
+                                            <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <polyline points="20 6 9 17 4 12"></polyline>
+                                            </svg>
                                             <span>Lunas</span>
                                         </span>
                                         @if (!empty($trx['partner_commission_settled_at']))
@@ -462,24 +471,27 @@
                                         @endif
                                     @else
                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
-                                            <i data-lucide="clock" class="w-3 h-3"></i>
+                                            <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <circle cx="12" cy="12" r="10"></circle>
+                                                <polyline points="12 6 12 12 16 14"></polyline>
+                                            </svg>
                                             <span>Pending</span>
                                         </span>
                                     @endif
                                 </td>
-                                <td class="py-2.5 px-3 text-right">
+                                <td class="py-3 px-4 text-right">
                                     @if ($trx['partner_commission_amount'] > 0)
                                         @if (! $trx['partner_commission_settled'])
                                             <button type="button"
                                                 wire:click="markCommissionPaid('{{ $trx['cart_uid'] }}')"
-                                                class="px-2 py-1 rounded bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-emerald-900/40 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold transition"
+                                                class="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-900/20 dark:hover:bg-slate-700 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold transition cursor-pointer"
                                                 title="Tandai Sudah Ditransfer">
                                                 Tandai Lunas
                                             </button>
                                         @else
                                             <button type="button"
                                                 wire:click="markCommissionUnpaid('{{ $trx['cart_uid'] }}')"
-                                                class="px-2 py-1 rounded bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 text-[10px] transition"
+                                                class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 text-[10px] font-medium transition cursor-pointer"
                                                 title="Batalkan Status Lunas">
                                                 Batal Lunas
                                             </button>
@@ -491,14 +503,14 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="7" class="py-8 text-center text-slate-400">Belum ada transaksi sukses dari partner ini.</td>
+                                <td colspan="7" class="py-10 px-4 text-center text-slate-400">Belum ada transaksi sukses dari partner ini.</td>
                             </tr>
                         @endforelse
                     </tbody>
                 </table>
             </div>
 
-            <div class="flex justify-end pt-2">
+            <div class="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-700">
                 <x-admin.button type="button" variant="secondary" x-on:click="show = false">Tutup</x-admin.button>
             </div>
         </div>

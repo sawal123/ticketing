@@ -55,6 +55,7 @@ class Event extends Model
         'konfirmasi',
         'payment_otp_enabled',
         'registration_mode',
+        'seat_map_enabled',
         'team_min_members',
         'team_max_members',
         'cash_fee_mode',
@@ -71,6 +72,7 @@ class Event extends Model
 
     protected $casts = [
         'payment_otp_enabled' => 'boolean',
+        'seat_map_enabled' => 'boolean',
         'team_min_members' => 'integer',
         'team_max_members' => 'integer',
         'cash_fee_fixed' => 'integer',
@@ -441,6 +443,14 @@ class Event extends Model
     public function registrations()
     {
         return $this->hasMany(EventRegistration::class, 'event_uid', 'uid');
+    }
+
+    public function seats()
+    {
+        return $this->hasMany(EventSeat::class, 'event_uid', 'uid')
+            ->orderBy('pos_y')
+            ->orderBy('pos_x')
+            ->orderBy('seat_number');
     }
 
     public function eventPaymentGateways()

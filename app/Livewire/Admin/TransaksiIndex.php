@@ -3,6 +3,8 @@
 namespace App\Livewire\Admin;
 
 use App\Models\Cart;
+use App\Services\Reports\FinancialReportService;
+use App\Services\Reports\SpreadsheetExportService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
@@ -186,32 +188,27 @@ class TransaksiIndex extends Component
         ];
     }
 
-    public function render()
+    private function filteredQuery()
     {
         $this->sanitizeFilters();
 
-        $transactions = Cart::query()
+        return Cart::query()
             ->with(['users', 'cashBuyer', 'event', 'hargaCarts'])
-            // Status Filter
             ->when($this->status !== 'all', function ($query) {
                 $query->where('status', $this->status);
             })
-            // Date Filter
             ->when($this->date, function ($query) {
                 $query->whereDate('created_at', $this->date);
             })
-            // Event Filter
             ->when($this->eventUid, function ($query) {
                 $query->where('event_uid', $this->eventUid);
             })
-            // Payment Type Filter
             ->when($this->paymentType === 'cash', function ($query) {
                 $query->where('payment_type', 'cash');
             })
             ->when($this->paymentType === 'non-cash', function ($query) {
                 $query->where('payment_type', '!=', 'cash');
             })
-            // Buyer Type Filter
             ->when($this->buyerType === 'guest', function ($query) {
                 $query->where(function ($q) {
                     $q->whereNull('user_uid')
@@ -227,7 +224,6 @@ class TransaksiIndex extends Component
                             ->orWhereNull('is_guest');
                     });
             })
-            // Search (Invoice, Email, Name)
             ->when($this->search, function ($query) {
                 $query->where(function ($q) {
                     $q->where('invoice', 'like', '%'.$this->search.'%')
@@ -243,8 +239,38 @@ class TransaksiIndex extends Component
                         });
                 });
             })
-            ->latest()
-            ->paginate(15);
+            ->latest();
+    }
+
+    public function exportXlsx()
+    {
+        abort_unless(strtolower((string) auth()->user()?->role) === 'admin', 403);
+
+        $sheets = app(FinancialReportService::class)->adminTransactionSheets($this->filteredQuery());
+        $fileName = 'rekap-transaksi-admin-'.now()->format('YmdHis').'.xlsx';
+
+        return app(SpreadsheetExportService::class)->downloadXlsx($fileName, $sheets);
+    }
+
+    public function exportCsv()
+    {
+        abort_unless(strtolower((string) auth()->user()?->role) === 'admin', 403);
+
+        $sheets = app(FinancialReportService::class)->adminTransactionSheets($this->filteredQuery());
+        $sheet = $sheets[0];
+        $fileName = 'transaksi-admin-'.now()->format('YmdHis').'.csv';
+
+        return app(SpreadsheetExportService::class)->streamCsv(
+            $fileName,
+            $sheet['headers'],
+            $sheet['rows'],
+            $sheet['footer'] ?? []
+        );
+    }
+
+    public function render()
+    {
+        $transactions = $this->filteredQuery()->paginate(15);
 
         return view('livewire.admin.transaksi-index', [
             'transactions' => $transactions,

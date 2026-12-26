@@ -208,6 +208,12 @@
                                 <span>Buka E-Ticket &amp; Barcode</span>
                             </a>
                         @endif
+                        @if (! empty($googleCalendarUrl))
+                            <a href="{{ $googleCalendarUrl }}" target="_blank" rel="noopener" class="guest-btn guest-btn-outline">
+                                <span>📅</span>
+                                <span>Simpan ke Kalender</span>
+                            </a>
+                        @endif
                         <a href="{{ url('/') }}" class="guest-btn guest-btn-outline">
                             <span>Kembali ke Beranda</span>
                         </a>
@@ -284,10 +290,21 @@
                     <div class="guest-info-label" style="margin-bottom:8px;">Rincian Pembelian</div>
                     @foreach ($harga as $item)
                         <div class="guest-item-row">
-                            <span>{{ $item->kategori_harga }} <strong>×{{ (int) $item->quantity }}</strong></span>
+                            <span>
+                                {{ $item->kategori_harga }} <strong>×{{ (int) $item->quantity }}</strong>
+                                @if ((int) ($item->bundle_size ?? 1) >= 2)
+                                    <span style="font-size:12px;opacity:.8;">(Paket {{ (int) $item->bundle_size }} tiket · Total {{ $item->totalTicketEntries() }} akses)</span>
+                                @endif
+                            </span>
                             <span>Rp {{ number_format((int) $item->harga_ticket * (int) $item->quantity, 0, ',', '.') }}</span>
                         </div>
                     @endforeach
+                    @if (! empty($seatCodes))
+                        <div class="guest-item-row">
+                            <span>Nomor Kursi</span>
+                            <strong>{{ implode(', ', $seatCodes) }}</strong>
+                        </div>
+                    @endif
                     @if (($pricing['discount'] ?? 0) > 0)
                         <div class="guest-item-row" style="color:#059669;">
                             <span>Diskon Voucher</span>

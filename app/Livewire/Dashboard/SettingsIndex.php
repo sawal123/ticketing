@@ -4,7 +4,11 @@ namespace App\Livewire\Dashboard;
 
 use App\Models\Bank;
 use App\Models\BankIndonesia;
+use App\Models\District;
+use App\Models\Provinsi;
+use App\Models\Regency;
 use App\Models\User;
+use App\Models\Village;
 use App\Services\SecureImageStorage;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
@@ -30,6 +34,14 @@ class SettingsIndex extends Component
     public $alamat;
 
     public $kota;
+
+    public $province_code;
+
+    public $regency_code;
+
+    public $district_code;
+
+    public $village_code;
 
     public $gender;
 
@@ -76,6 +88,31 @@ class SettingsIndex extends Component
         $this->birthday = $user->birthday;
         $this->alamat = $user->alamat;
         $this->kota = $user->kota;
+        $this->province_code = $user->province_code;
+        $this->regency_code = $user->regency_code;
+        $this->district_code = $user->district_code;
+        $this->village_code = $user->village_code;
+
+        if (! $this->province_code && filled($user->kota) && $user->kota !== '-') {
+            $normalizedKota = mb_strtoupper(trim((string) $user->kota));
+            $synonyms = [
+                'NANGGROE ACEH DARUSSALAM' => '11',
+                'DI YOGYAKARTA' => '34',
+                'DAERAH ISTIMEWA YOGYAKARTA' => '34',
+                'BANGKA BELITUNG' => '19',
+            ];
+
+            if (isset($synonyms[$normalizedKota])) {
+                $this->province_code = Provinsi::query()->where('code', $synonyms[$normalizedKota])->value('code');
+            } else {
+                $this->province_code = Provinsi::query()
+                    ->whereNotNull('code')
+                    ->get(['code', 'name'])
+                    ->first(fn (Provinsi $province): bool => mb_strtoupper(trim((string) $province->name)) === $normalizedKota)
+                    ?->code;
+            }
+        }
+
         $this->gender = $user->gender;
         $this->gambar = $user->gambar;
 
@@ -100,6 +137,36 @@ class SettingsIndex extends Component
         $this->activeTab = $tab;
     }
 
+    public function updatedProvinceCode($value): void
+    {
+        $this->province_code = $value ?: null;
+        $this->regency_code = null;
+        $this->district_code = null;
+        $this->village_code = null;
+        $this->resetValidation(['province_code', 'regency_code', 'district_code', 'village_code']);
+    }
+
+    public function updatedRegencyCode($value): void
+    {
+        $this->regency_code = $value ?: null;
+        $this->district_code = null;
+        $this->village_code = null;
+        $this->resetValidation(['regency_code', 'district_code', 'village_code']);
+    }
+
+    public function updatedDistrictCode($value): void
+    {
+        $this->district_code = $value ?: null;
+        $this->village_code = null;
+        $this->resetValidation(['district_code', 'village_code']);
+    }
+
+    public function updatedVillageCode($value): void
+    {
+        $this->village_code = $value ?: null;
+        $this->resetValidation(['village_code']);
+    }
+
     public function updateProfile()
     {
         $this->validate([
@@ -107,17 +174,87 @@ class SettingsIndex extends Component
             'nomor' => 'nullable|string|max:30',
             'birthday' => 'nullable|date',
             'gender' => 'nullable|string|max:50',
-            'kota' => 'nullable|string|max:100',
+            'kota' => 'nullable|string|max:255',
+            'province_code' => 'nullable|string|max:10',
+            'regency_code' => 'nullable|string|max:10',
+            'district_code' => 'nullable|string|max:15',
+            'village_code' => 'nullable|string|max:20',
             'alamat' => 'nullable|string|max:500',
             'new_gambar' => SecureImageStorage::rules(),
         ]);
+
+        $province = $this->province_code
+            ? Provinsi::query()->where('code', $this->province_code)->first()
+            : null;
+        if ($this->province_code && ! $province) {
+            $this->addError('province_code', 'Provinsi tidak valid.');
+
+            return;
+        }
+
+        $regency = $this->regency_code
+            ? Regency::query()
+                ->where('code', $this->regency_code)
+                ->when($province, fn ($q) => $q->where('province_code', $province->code))
+                ->first()
+            : null;
+        if ($this->regency_code && (! $province || ! $regency)) {
+            $this->addError('regency_code', 'Kabupaten/Kota tidak sesuai dengan provinsi yang dipilih.');
+
+            return;
+        }
+
+        $district = $this->district_code
+            ? District::query()
+                ->where('code', $this->district_code)
+                ->when($regency, fn ($q) => $q->where('regency_code', $regency->code))
+                ->first()
+            : null;
+        if ($this->district_code && (! $regency || ! $district)) {
+            $this->addError('district_code', 'Kecamatan tidak sesuai dengan kabupaten/kota yang dipilih.');
+
+            return;
+        }
+
+        $village = $this->village_code
+            ? Village::query()
+                ->where('code', $this->village_code)
+                ->when($district, fn ($q) => $q->where('district_code', $district->code))
+                ->first()
+            : null;
+        if ($this->village_code && (! $district || ! $village)) {
+            $this->addError('village_code', 'Kelurahan/Desa tidak sesuai dengan kecamatan yang dipilih.');
+
+            return;
+        }
 
         $user = User::where('uid', Auth::user()->uid)->firstOrFail();
         $user->name = $this->name;
         $user->nomor = $this->nomor;
         $user->birthday = $this->birthday;
         $user->gender = $this->gender;
-        $user->kota = $this->kota;
+        $user->province_code = $province?->code;
+        $user->province_name = $province?->name;
+        $user->regency_code = $regency?->code;
+        $user->regency_name = $regency?->name;
+        $user->district_code = $district?->code;
+        $user->district_name = $district?->name;
+        $user->village_code = $village?->code;
+        $user->village_name = $village?->name;
+
+        if ($province) {
+            $fullLocation = collect([
+                $village?->name,
+                $district?->name,
+                $regency?->name,
+                $province->name,
+            ])->filter()->implode(', ');
+            $user->kota = $fullLocation;
+            $this->kota = $fullLocation;
+        } else {
+            $user->kota = $this->kota;
+        }
+
         $user->alamat = $this->alamat;
 
         $oldImage = null;
@@ -133,6 +270,7 @@ class SettingsIndex extends Component
         app(SecureImageStorage::class)->delete('user', $oldImage);
 
         session()->flash('success', 'Profil berhasil diperbarui.');
+        $this->dispatch('profile-saved');
     }
 
     public function updatePassword()
@@ -301,8 +439,43 @@ class SettingsIndex extends Component
 
     public function render()
     {
+        $availableBanks = BankIndonesia::orderBy('name', 'asc')
+            ->get()
+            ->unique(fn ($bank) => mb_strtoupper(trim((string) $bank->name)))
+            ->values();
+
+        $provinces = Provinsi::query()
+            ->whereNotNull('code')
+            ->orderBy('name', 'asc')
+            ->get(['id', 'code', 'name']);
+
+        $regencies = $this->province_code
+            ? Regency::query()
+                ->where('province_code', $this->province_code)
+                ->orderBy('name', 'asc')
+                ->get(['id', 'province_code', 'code', 'name'])
+            : collect();
+
+        $districts = ($this->province_code && $this->regency_code)
+            ? District::query()
+                ->where('regency_code', $this->regency_code)
+                ->orderBy('name', 'asc')
+                ->get(['id', 'regency_code', 'code', 'name'])
+            : collect();
+
+        $villages = ($this->province_code && $this->regency_code && $this->district_code)
+            ? Village::query()
+                ->where('district_code', $this->district_code)
+                ->orderBy('name', 'asc')
+                ->get(['id', 'district_code', 'code', 'name'])
+            : collect();
+
         return view('livewire.dashboard.settings-index', [
-            'available_banks' => BankIndonesia::orderBy('name', 'asc')->get(),
+            'available_banks' => $availableBanks,
+            'provinces' => $provinces,
+            'regencies' => $regencies,
+            'districts' => $districts,
+            'villages' => $villages,
         ])->layout('layouts.unified');
     }
 }

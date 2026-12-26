@@ -11,9 +11,6 @@
     <!-- Tailwind CSS (Vite) -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
-
     <!-- Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,6 +22,134 @@
     <style>
         body { font-family: 'Inter', sans-serif; }
         [x-cloak] { display: none !important; }
+
+        .partner-portal-brand-badge {
+            background: linear-gradient(135deg, #4f46e5 0%, #8b5cf6 100%);
+            color: #ffffff;
+            box-shadow: 0 8px 18px -4px rgba(79, 70, 229, 0.35);
+        }
+
+        .partner-portal-theme-btn {
+            background-color: #ffffff;
+            color: #475569;
+            border: 1px solid #e2e8f0;
+        }
+        .partner-portal-theme-btn:hover {
+            background-color: #f1f5f9;
+            color: #1e293b;
+        }
+        html.dark .partner-portal-theme-btn {
+            background-color: rgba(30, 41, 59, 0.9);
+            color: #cbd5e1;
+            border-color: #334155;
+        }
+        html.dark .partner-portal-theme-btn:hover {
+            background-color: rgba(51, 65, 85, 0.7);
+            color: #f8fafc;
+        }
+
+        .partner-portal-hero {
+            background: linear-gradient(135deg, #312e81 0%, #3730a3 52%, #0f172a 100%);
+            color: #ffffff;
+        }
+        .partner-portal-hero-glow {
+            right: -2.5rem;
+            bottom: -2.5rem;
+            background: radial-gradient(circle, rgba(129, 140, 248, 0.35) 0%, rgba(99, 102, 241, 0) 70%);
+            filter: blur(28px);
+        }
+        .partner-portal-code-badge {
+            background-color: rgba(255, 255, 255, 0.18);
+            color: #ffffff;
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            backdrop-filter: blur(8px);
+        }
+        .partner-portal-status-active {
+            background-color: rgba(16, 185, 129, 0.2);
+            color: #6ee7b7;
+            border: 1px solid rgba(16, 185, 129, 0.38);
+        }
+        .partner-portal-status-inactive {
+            background-color: rgba(244, 63, 94, 0.2);
+            color: #fda4af;
+            border: 1px solid rgba(244, 63, 94, 0.38);
+        }
+        .partner-portal-bank-box {
+            min-width: 240px;
+            background-color: rgba(255, 255, 255, 0.11);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            backdrop-filter: blur(8px);
+        }
+        .partner-portal-divider {
+            border-top: 1px solid rgba(255, 255, 255, 0.16);
+        }
+        .partner-portal-link-box {
+            background-color: rgba(15, 23, 42, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            padding: 0.625rem 0.875rem;
+            color: #c7d2fe;
+        }
+        .partner-portal-copy-btn {
+            background-color: #ffffff;
+            color: #312e81;
+            font-weight: 700;
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            box-shadow: 0 8px 18px -6px rgba(15, 23, 42, 0.45);
+        }
+        .partner-portal-copy-btn:hover {
+            background-color: #eef2ff;
+            color: #1e1b4b;
+        }
+
+        .partner-portal-stat-paid {
+            background-color: rgba(236, 253, 245, 0.85);
+            border-color: #a7f3d0;
+        }
+        html.dark .partner-portal-stat-paid {
+            background-color: rgba(6, 78, 59, 0.28);
+            border-color: rgba(6, 95, 70, 0.6);
+        }
+        .partner-portal-stat-unpaid {
+            background-color: rgba(255, 251, 235, 0.9);
+            border-color: #fde68a;
+        }
+        html.dark .partner-portal-stat-unpaid {
+            background-color: rgba(120, 53, 15, 0.28);
+            border-color: rgba(146, 64, 14, 0.6);
+        }
+
+        .partner-portal-table-head {
+            background-color: #f8fafc;
+        }
+        html.dark .partner-portal-table-head {
+            background-color: rgba(30, 41, 59, 0.65);
+        }
+        .partner-portal-table-body > tr + tr {
+            border-top: 1px solid #f1f5f9;
+        }
+        html.dark .partner-portal-table-body > tr + tr {
+            border-top-color: rgba(51, 65, 85, 0.65);
+        }
+        .partner-portal-table-body > tr:hover {
+            background-color: rgba(248, 250, 252, 0.85);
+        }
+        html.dark .partner-portal-table-body > tr:hover {
+            background-color: rgba(51, 65, 85, 0.28);
+        }
+
+        @media (min-width: 640px) {
+            .partner-portal-hero-title {
+                font-size: 1.875rem;
+                line-height: 2.25rem;
+            }
+            .partner-portal-stat-value {
+                font-size: 1.5rem;
+                line-height: 2rem;
+            }
+            .partner-portal-stat-span {
+                grid-column: span 1 / span 1;
+            }
+        }
     </style>
 </head>
 
@@ -34,8 +159,11 @@
     <header class="bg-white/80 dark:bg-slate-800/80 backdrop-blur border-b border-slate-200 dark:border-slate-700 sticky top-0 z-30">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
             <div class="flex items-center gap-3">
-                <div class="h-9 w-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
-                    <i data-lucide="award" class="w-5 h-5"></i>
+                <div class="partner-portal-brand-badge h-9 w-9 rounded-xl flex items-center justify-center shrink-0">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="8" r="6"></circle>
+                        <path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"></path>
+                    </svg>
                 </div>
                 <div>
                     <span class="text-xs font-bold tracking-wider uppercase text-indigo-600 dark:text-indigo-400 block">Gotik Partner</span>
@@ -47,44 +175,53 @@
                 <!-- Theme Toggle Button -->
                 <button type="button"
                     x-on:click="darkMode = !darkMode; localStorage.setItem('theme', darkMode ? 'dark' : 'light')"
-                    class="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700/60 text-slate-500 dark:text-slate-400 transition"
+                    class="partner-portal-theme-btn p-2 rounded-xl transition cursor-pointer flex items-center justify-center"
+                    aria-label="Ganti Tema"
                     title="Ganti Tema">
-                    <template x-if="!darkMode">
-                        <i data-lucide="moon" class="w-4 h-4"></i>
-                    </template>
-                    <template x-if="darkMode">
-                        <i data-lucide="sun" class="w-4 h-4"></i>
-                    </template>
+                    <svg x-show="!darkMode" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+                    </svg>
+                    <svg x-show="darkMode" x-cloak class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="4"></circle>
+                        <path d="M12 2v2"></path>
+                        <path d="M12 20v2"></path>
+                        <path d="m4.93 4.93 1.41 1.41"></path>
+                        <path d="m17.66 17.66 1.41 1.41"></path>
+                        <path d="M2 12h2"></path>
+                        <path d="M20 12h2"></path>
+                        <path d="m6.34 17.66-1.41 1.41"></path>
+                        <path d="m19.07 4.93-1.41 1.41"></path>
+                    </svg>
                 </button>
             </div>
         </div>
     </header>
 
     <!-- Main Content Area -->
-    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 flex flex-col gap-6">
 
         <!-- Partner Banner / Hero Card -->
-        <div class="bg-gradient-to-br from-indigo-900 via-indigo-800 to-slate-900 rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
-            <div class="absolute -right-10 -bottom-10 w-64 h-64 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="partner-portal-hero rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
+            <div class="partner-portal-hero-glow absolute w-64 h-64 rounded-full pointer-events-none"></div>
 
             <div class="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-                <div class="space-y-2">
+                <div class="flex flex-col gap-2">
                     <div class="flex items-center gap-2 flex-wrap">
-                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-white/20 text-white backdrop-blur">
+                        <span class="partner-portal-code-badge px-2.5 py-0.5 rounded-full text-xs font-bold">
                             Kode: {{ $partner->referensi }}
                         </span>
                         @if ($partner->status === 'active')
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                            <span class="partner-portal-status-active px-2.5 py-0.5 rounded-full text-xs font-bold">
                                 Partner Aktif
                             </span>
                         @else
-                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">
+                            <span class="partner-portal-status-inactive px-2.5 py-0.5 rounded-full text-xs font-bold">
                                 Partner Nonaktif
                             </span>
                         @endif
                     </div>
 
-                    <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                    <h1 class="partner-portal-hero-title text-2xl font-extrabold tracking-tight text-white">
                         {{ $partner->name }}
                     </h1>
                     <p class="text-slate-300 text-sm max-w-xl">
@@ -99,7 +236,7 @@
                 </div>
 
                 <!-- Rekening Box -->
-                <div class="bg-white/10 backdrop-blur rounded-2xl p-4 border border-white/10 text-xs min-w-[240px]">
+                <div class="partner-portal-bank-box rounded-2xl p-4 text-xs">
                     <div class="text-slate-300 uppercase tracking-wider font-semibold text-[10px] mb-1">Rekening Tujuan Pencairan</div>
                     <div class="font-bold text-sm text-white">{{ $partner->bank_name ?: 'Belum diatur' }}</div>
                     <div class="font-mono text-slate-200 mt-0.5">{{ $partner->bank_account_number ?: '-' }}</div>
@@ -109,17 +246,42 @@
 
             <!-- Referral Link Box -->
             @if ($referralUrl)
-                <div x-data="{ copied: false }" class="mt-6 pt-6 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div x-data="{
+                    copied: false,
+                    copyLink() {
+                        const text = @js($referralUrl);
+                        if (navigator.clipboard && window.isSecureContext) {
+                            navigator.clipboard.writeText(text);
+                        } else {
+                            const el = document.createElement('textarea');
+                            el.value = text;
+                            el.style.position = 'fixed';
+                            el.style.opacity = '0';
+                            document.body.appendChild(el);
+                            el.select();
+                            document.execCommand('copy');
+                            document.body.removeChild(el);
+                        }
+                        this.copied = true;
+                        setTimeout(() => this.copied = false, 2500);
+                    }
+                }" class="partner-portal-divider mt-6 pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div class="flex-1 min-w-0">
                         <label class="block text-[11px] font-semibold text-slate-300 uppercase tracking-wider mb-1">Link Referral Tiket Anda</label>
-                        <div class="bg-black/30 rounded-xl px-3.5 py-2 text-xs font-mono text-indigo-200 truncate select-all border border-white/10">
+                        <div class="partner-portal-link-box rounded-xl text-xs font-mono truncate select-all">
                             {{ $referralUrl }}
                         </div>
                     </div>
                     <button type="button"
-                        x-on:click="navigator.clipboard.writeText('{{ $referralUrl }}'); copied = true; setTimeout(() => copied = false, 2500)"
-                        class="px-4 py-2.5 rounded-xl bg-white text-indigo-900 font-bold text-xs hover:bg-slate-100 transition shadow flex items-center justify-center gap-2 shrink-0 cursor-pointer">
-                        <i data-lucide="copy" class="w-4 h-4"></i>
+                        x-on:click="copyLink()"
+                        class="partner-portal-copy-btn px-4 py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-2 shrink-0 cursor-pointer">
+                        <svg x-show="!copied" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect width="14" height="14" x="8" y="8" rx="2" ry="2"></rect>
+                            <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"></path>
+                        </svg>
+                        <svg x-show="copied" x-cloak class="w-4 h-4 shrink-0 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="20 6 9 17 4 12"></polyline>
+                        </svg>
                         <span x-text="copied ? 'Tersalin ke Clipboard!' : 'Salin Link Promosi'">Salin Link Promosi</span>
                     </button>
                 </div>
@@ -130,7 +292,7 @@
         <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
             <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
                 <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Tiket Terjual</div>
-                <div class="text-xl sm:text-2xl font-black text-slate-800 dark:text-white mt-1">
+                <div class="partner-portal-stat-value text-xl font-black text-slate-800 dark:text-white mt-1">
                     {{ number_format($stats['total_tickets']) }}
                 </div>
                 <div class="text-[10px] text-slate-400 mt-0.5">Dari link Anda</div>
@@ -138,42 +300,42 @@
 
             <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm">
                 <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Transaksi</div>
-                <div class="text-xl sm:text-2xl font-black text-slate-800 dark:text-white mt-1">
+                <div class="partner-portal-stat-value text-xl font-black text-slate-800 dark:text-white mt-1">
                     {{ number_format($stats['total_transactions']) }}
                 </div>
                 <div class="text-[10px] text-slate-400 mt-0.5">Berhasil (Paid)</div>
             </div>
 
-            <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm col-span-2 sm:col-span-1">
+            <div class="partner-portal-stat-span bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm col-span-2">
                 <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Omzet Penjualan</div>
-                <div class="text-xl sm:text-2xl font-black text-slate-800 dark:text-white mt-1">
+                <div class="partner-portal-stat-value text-xl font-black text-slate-800 dark:text-white mt-1">
                     Rp {{ number_format($stats['total_omzet'], 0, ',', '.') }}
                 </div>
                 <div class="text-[10px] text-slate-400 mt-0.5">Gross Revenue</div>
             </div>
 
-            <div class="bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm col-span-2 sm:col-span-1">
+            <div class="partner-portal-stat-span bg-white dark:bg-slate-800 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm col-span-2">
                 <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Total Komisi</div>
-                <div class="text-xl sm:text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
+                <div class="partner-portal-stat-value text-xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
                     Rp {{ number_format($stats['total_commission'], 0, ',', '.') }}
                 </div>
                 <div class="text-[10px] text-slate-400 mt-0.5">Akumulasi</div>
             </div>
 
-            <div class="bg-emerald-50/70 dark:bg-emerald-950/20 p-4 rounded-2xl border border-emerald-200 dark:border-emerald-800/40 shadow-sm col-span-1 sm:col-span-1">
+            <div class="partner-portal-stat-paid p-4 rounded-2xl border shadow-sm col-span-1">
                 <div class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">Sudah Ditransfer</div>
-                <div class="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-300 mt-1">
+                <div class="partner-portal-stat-value text-xl font-black text-emerald-600 dark:text-emerald-300 mt-1">
                     Rp {{ number_format($stats['paid_commission'], 0, ',', '.') }}
                 </div>
-                <div class="text-[10px] text-emerald-600/80 dark:text-emerald-400/80 mt-0.5">Lunas (Paid)</div>
+                <div class="text-[10px] text-emerald-600 dark:text-emerald-400 mt-0.5 opacity-80">Lunas (Paid)</div>
             </div>
 
-            <div class="bg-amber-50/70 dark:bg-amber-950/20 p-4 rounded-2xl border border-amber-200 dark:border-amber-800/40 shadow-sm col-span-1 sm:col-span-1">
+            <div class="partner-portal-stat-unpaid p-4 rounded-2xl border shadow-sm col-span-1">
                 <div class="text-[11px] font-semibold text-amber-700 dark:text-amber-400 uppercase tracking-wider">Menunggu Payout</div>
-                <div class="text-xl sm:text-2xl font-black text-amber-600 dark:text-amber-300 mt-1">
+                <div class="partner-portal-stat-value text-xl font-black text-amber-600 dark:text-amber-300 mt-1">
                     Rp {{ number_format($stats['unpaid_commission'], 0, ',', '.') }}
                 </div>
-                <div class="text-[10px] text-amber-600/80 dark:text-amber-400/80 mt-0.5">Proses Penyelenggara</div>
+                <div class="text-[10px] text-amber-600 dark:text-amber-400 mt-0.5 opacity-80">Proses Penyelenggara</div>
             </div>
         </div>
 
@@ -188,7 +350,7 @@
 
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs">
-                    <thead class="bg-slate-50 dark:bg-slate-800/60 text-slate-400 text-[10px] uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
+                    <thead class="partner-portal-table-head text-slate-400 text-[10px] uppercase tracking-wider border-b border-slate-200 dark:border-slate-700">
                         <tr>
                             <th class="py-3 px-4">Invoice & Waktu</th>
                             <th class="py-3 px-4">Event</th>
@@ -198,9 +360,9 @@
                             <th class="py-3 px-4 text-center">Status Pencairan</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60">
+                    <tbody class="partner-portal-table-body">
                         @forelse ($transactions as $cart)
-                            <tr class="hover:bg-slate-50/60 dark:hover:bg-slate-700/20 transition">
+                            <tr class="transition">
                                 <td class="py-3 px-4">
                                     <div class="font-mono font-bold text-slate-800 dark:text-slate-200">{{ $cart->invoice }}</div>
                                     <div class="text-[10px] text-slate-400">
@@ -231,7 +393,10 @@
                                 <td class="py-3 px-4 text-center">
                                     @if ($cart->partner_commission_settled)
                                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
-                                            <i data-lucide="check-circle" class="w-3 h-3"></i>
+                                            <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                                                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                                            </svg>
                                             <span>Lunas</span>
                                         </span>
                                         @if ($cart->partner_commission_settled_at)
@@ -239,7 +404,10 @@
                                         @endif
                                     @else
                                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-                                            <i data-lucide="clock" class="w-3 h-3"></i>
+                                            <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <circle cx="12" cy="12" r="10"></circle>
+                                                <polyline points="12 6 12 12 16 14"></polyline>
+                                            </svg>
                                             <span>Menunggu Transfer</span>
                                         </span>
                                     @endif
@@ -248,7 +416,10 @@
                         @empty
                             <tr>
                                 <td colspan="6" class="py-12 text-center text-slate-400">
-                                    <i data-lucide="inbox" class="w-8 h-8 mx-auto mb-2 opacity-50"></i>
+                                    <svg class="w-8 h-8 mx-auto mb-2 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"></polyline>
+                                        <path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"></path>
+                                    </svg>
                                     <div>Belum ada transaksi referral yang tercatat.</div>
                                     <p class="text-[11px] mt-1 text-slate-500">Bagikan link promosi Anda untuk mulai mengumpulkan komisi.</p>
                                 </td>
@@ -270,13 +441,5 @@
     <footer class="border-t border-slate-200 dark:border-slate-800 py-6 text-center text-xs text-slate-400">
         <p>© {{ date('Y') }} Gotik Ticketing Platform. Halaman Portal Partner Resmi.</p>
     </footer>
-
-    <script>
-        document.addEventListener('DOMContentLoaded', () => {
-            if (window.lucide) {
-                window.lucide.createIcons();
-            }
-        });
-    </script>
 </body>
 </html>

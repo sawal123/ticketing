@@ -66,6 +66,13 @@
                     <a href="{{ $ticketUrl }}" style="display:inline-block; padding:16px 32px; background-color:#111827; color:#ffffff; text-decoration:none; font-size:16px; line-height:20px; font-weight:700; border-radius:10px;">Lihat Barcode Tiket</a>
                   </td>
                 </tr>
+                @if (! empty($googleCalendarUrl))
+                  <tr>
+                    <td align="center" style="padding-top:12px;">
+                      <a href="{{ $googleCalendarUrl }}" style="display:inline-block; padding:11px 22px; background-color:#f8fafc; border:1px solid #cbd5e1; color:#1f2937; text-decoration:none; font-size:13px; line-height:18px; font-weight:600; border-radius:8px;">Simpan ke Google Calendar</a>
+                    </td>
+                  </tr>
+                @endif
               </table>
 
               <div style="margin-top:16px; font-size:13px; line-height:21px; color:#6b7280; text-align:center;">

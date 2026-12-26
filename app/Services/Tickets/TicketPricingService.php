@@ -6,6 +6,7 @@ use App\Models\Cart;
 use App\Models\CartVoucher;
 use App\Models\Event;
 use App\Models\EventPaymentGateway;
+use App\Models\Harga;
 use App\Models\HargaCart;
 use App\Models\PaymentGateway;
 use App\Models\Voucher;
@@ -19,7 +20,8 @@ class TicketPricingService
         $items = $cart->hargaCarts;
         $useStoredItemSnapshot = in_array($cart->status, [Cart::STATUS_PENDING, Cart::STATUS_SUCCESS], true);
         $ticketTotal = (int) $items->sum(function (HargaCart $item) use ($useStoredItemSnapshot) {
-            if ($useStoredItemSnapshot) {
+            if ($useStoredItemSnapshot
+                || in_array((string) ($item->pricing_tier ?? ''), [Harga::TIER_FLASH_SALE, Harga::TIER_EARLY_BIRD], true)) {
                 return (int) $item->quantity * (int) $item->harga_ticket;
             }
 
@@ -136,7 +138,15 @@ class TicketPricingService
         $cart->loadMissing('hargaCarts.masterHarga');
 
         return $cart->hargaCarts->contains(function (HargaCart $item) {
-            if ($item->masterHarga && $item->masterHarga->hasActivePromo()) {
+            if (in_array((string) ($item->pricing_tier ?? ''), [Harga::TIER_FLASH_SALE, Harga::TIER_EARLY_BIRD, Harga::TIER_PROMO], true)) {
+                return true;
+            }
+
+            if ($item->masterHarga && (
+                $item->masterHarga->hasActiveFlashSale()
+                || $item->masterHarga->hasActiveEarlyBird()
+                || $item->masterHarga->hasActivePromo()
+            )) {
                 return true;
             }
 

@@ -2,16 +2,12 @@
 
 namespace App\Models;
 
-use App\Models\Event;
-use Laravel\Sanctum\HasApiTokens;
-
-use Illuminate\Notifications\Notifiable;
-use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Schema;
-
+use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
@@ -22,13 +18,15 @@ class User extends Authenticatable
      * The attributes that are mass assignable.
      *
      * @var array<int, string>
-     * 
      */
-    /** @var \App\Models\User $user **/
+    /** @var User $user * */
     // $user = Auth::user();
     const USER_ROLE = 'user';
+
     const ADMIN_ROLE = 'admin';
+
     const STAFF_ROLE = 'staff';
+
     protected $fillable = [
         'uid',
         'name',
@@ -37,6 +35,14 @@ class User extends Authenticatable
         'birthday',
         'alamat',
         'kota',
+        'province_code',
+        'province_name',
+        'regency_code',
+        'regency_name',
+        'district_code',
+        'district_name',
+        'village_code',
+        'village_name',
         'gender',
         'gambar',
         'role',

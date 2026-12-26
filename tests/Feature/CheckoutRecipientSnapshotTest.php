@@ -313,10 +313,12 @@ class CheckoutRecipientSnapshotTest extends TestCase
         $this->eventGateway($event, $firstGateway);
         $this->eventGateway($event, $secondGateway);
 
+        $oldInvoice = $cart->invoice;
+
         $this->mock(MidtransPaymentLinkService::class)
             ->shouldReceive('expire')
             ->once()
-            ->with($cart->invoice);
+            ->with($oldInvoice);
 
         Mockery::mock('alias:Midtrans\Snap')
             ->shouldReceive('createTransaction')
@@ -331,6 +333,7 @@ class CheckoutRecipientSnapshotTest extends TestCase
         $cart->refresh();
 
         $this->assertSame(Cart::STATUS_PENDING, $cart->status);
+        $this->assertNotSame($oldInvoice, $cart->invoice);
         $this->assertSame((int) $secondGateway->id, (int) $cart->payment_gateway_id);
         $this->assertSame('mandiri', $cart->payment_type);
         $this->assertSame('https://pay.example.test/new', $cart->link);

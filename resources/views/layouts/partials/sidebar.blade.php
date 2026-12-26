@@ -38,6 +38,22 @@
             }, 350);
         }
     }">
+        @if (auth()->check() && auth()->user()->role === 'penyewa')
+            <div class="mb-3">
+                <a href="{{ route('dashboard.tanya-agent') }}" wire:navigate
+                    class="tanya-agent-nav-pill flex items-center justify-between gap-3 px-3 py-2.5 rounded-2xl border transition-all duration-200 {{ request()->routeIs('dashboard.tanya-agent') ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-200 dark:border-indigo-700 text-indigo-700 dark:text-indigo-200 shadow-sm' : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:bg-indigo-50 dark:hover:bg-slate-700 hover:border-indigo-200 dark:hover:border-slate-600' }}">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="tanya-agent-orb tanya-agent-orb-sm flex-shrink-0" aria-hidden="true">
+                            <span class="tanya-agent-eye"></span>
+                            <span class="tanya-agent-eye"></span>
+                        </span>
+                        <span class="text-sm font-semibold truncate">Tanya Agent</span>
+                    </div>
+                    <i data-lucide="panel-left" class="w-4 h-4 text-slate-500 dark:text-slate-400 flex-shrink-0"></i>
+                </a>
+            </div>
+        @endif
+
         <p class="px-3 text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">Menu
             Utama</p>
 
@@ -86,6 +102,14 @@
                 <i data-lucide="banknote" class="w-5 h-5 flex-shrink-0"></i>
                 <span class="text-sm font-medium">Transaksi</span>
             </a>
+
+            @if (in_array(auth()->user()->role, ['penyewa', 'staff'], true))
+                <a href="{{ route('dashboard.qr-code') }}" wire:navigate
+                    class="sidebar-link flex items-center gap-3 px-3 py-2.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-all duration-200 {{ request()->routeIs('dashboard.qr-code') ? 'active' : '' }}">
+                    <i data-lucide="qr-code" class="w-5 h-5 flex-shrink-0"></i>
+                    <span class="text-sm font-medium">QR Code Event</span>
+                </a>
+            @endif
         </div>
 
         <p class="px-3 text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mt-6 mb-2">

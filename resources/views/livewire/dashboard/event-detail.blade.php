@@ -71,6 +71,14 @@
             <i data-lucide="ticket" class="w-4 h-4"></i>
             Manajemen Tiket
         </button>
+        <button wire:click="setTab('seat-map')"
+            class="flex items-center gap-2 cursor-pointer px-4 py-2 text-sm font-medium rounded-lg transition-all {{ $activeTab === 'seat-map' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
+            <i data-lucide="armchair" class="w-4 h-4"></i>
+            Denah Kursi
+            @if ($event->seat_map_enabled)
+                <span class="px-1.5 py-0.5 text-[10px] font-bold rounded {{ $activeTab === 'seat-map' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' }}">ON</span>
+            @endif
+        </button>
         @if (in_array($event->registration_mode, [\App\Models\Event::REGISTRATION_MODE_INDIVIDUAL, \App\Models\Event::REGISTRATION_MODE_TEAM], true))
             <button wire:click="setTab('form-pendaftaran')"
                 class="flex items-center gap-2 cursor-pointer px-4 py-2 text-sm font-medium rounded-lg transition-all {{ $activeTab === 'form-pendaftaran' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700' }}">
@@ -522,7 +530,28 @@
                     @forelse($event->hargas as $harga)
                         <tr class="table-row-hover transition-colors">
                             <td class="px-5 py-4 font-bold text-slate-800 dark:text-white">
-                                {{ $harga->kategori }}
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    <span>{{ $harga->kategori }}</span>
+                                    @if ($harga->isBundlePackage())
+                                        <span class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 text-[10px] font-extrabold">
+                                            BUNDLING {{ $harga->bundleSize() }}x
+                                        </span>
+                                    @endif
+                                    @if ($harga->hasActiveFlashSale())
+                                        <span class="px-2 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold">
+                                            FLASH SALE AKTIF
+                                        </span>
+                                    @elseif ($harga->hasUpcomingFlashSale())
+                                        <span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 text-[10px] font-extrabold">
+                                            FLASH SALE TERJADWAL
+                                        </span>
+                                    @endif
+                                    @if ($harga->hasActiveEarlyBird())
+                                        <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 text-[10px] font-extrabold">
+                                            EARLY BIRD AKTIF
+                                        </span>
+                                    @endif
+                                </div>
                             </td>
                             <td class="px-5 py-4 text-slate-600 dark:text-slate-400">
                                 {{ number_format($harga->qty) }}
@@ -539,14 +568,18 @@
                                 </div>
                             </td>
                             <td class="px-5 py-4">
-                                @if ($harga->hasActivePromo())
+                                @php
+                                    $comparePrice = $harga->comparisonPrice();
+                                    $discountPct = $harga->discountPercent();
+                                @endphp
+                                @if ($comparePrice !== null && $discountPct > 0)
                                     <div class="flex flex-col">
                                         <div class="flex items-center gap-1.5">
                                             <span class="text-xs text-slate-400 line-through">
-                                                Rp {{ number_format($harga->harga, 0, ',', '.') }}
+                                                Rp {{ number_format($comparePrice, 0, ',', '.') }}
                                             </span>
                                             <span class="px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[10px] font-extrabold">
-                                                -{{ $harga->promoDiscountPercent() }}%
+                                                -{{ $discountPct }}%
                                             </span>
                                         </div>
                                         <span class="text-lg font-extrabold text-indigo-600 dark:text-indigo-400">
@@ -1036,10 +1069,15 @@
                                 <i data-lucide="info" class="w-3.5 h-3.5 inline mr-1 opacity-50"></i>
                                 Export akan mengikuti filter yang aktif di atas.
                             </div>
-                            <div class="flex items-center gap-2">
-                                <x-admin.button wire:click="exportExcel" wire:loading.attr="disabled"
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <x-admin.button wire:click="exportXlsx" wire:loading.attr="disabled"
                                     variant="secondary" size="sm" icon="file-spreadsheet">
-                                    <span wire:loading.remove wire:target="exportExcel">Export Excel</span>
+                                    <span wire:loading.remove wire:target="exportXlsx">Export Excel (.xlsx)</span>
+                                    <span wire:loading wire:target="exportXlsx">Memproses...</span>
+                                </x-admin.button>
+                                <x-admin.button wire:click="exportExcel" wire:loading.attr="disabled"
+                                    variant="secondary" size="sm" icon="file-text">
+                                    <span wire:loading.remove wire:target="exportExcel">Export CSV</span>
                                     <span wire:loading wire:target="exportExcel">Memproses...</span>
                                 </x-admin.button>
                                 <x-admin.button :href="route('event.transactions.pdf', [
@@ -1214,6 +1252,160 @@
                     <livewire:tutorials.interactive-tour tutorial-key="event.transactions" :steps="$transactionTourSteps" />
                 @endif
             @endif
+
+            @if ($activeTab === 'seat-map')
+                <div class="space-y-6">
+                    <div class="bg-white dark:bg-slate-800 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div>
+                            <div class="flex items-center gap-3">
+                                <h3 class="text-lg font-bold text-slate-900 dark:text-white">Denah Kursi Interaktif (Opsional)</h3>
+                                <span class="px-2.5 py-1 rounded-full text-xs font-bold {{ $event->seat_map_enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300' }}">
+                                    {{ $event->seat_map_enabled ? 'Aktif untuk Pembeli' : 'Nonaktif' }}
+                                </span>
+                            </div>
+                            <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                                Mode Hybrid per kategori: kategori yang dibuatkan kursinya akan muncul sebagai denah kursi interaktif untuk pembeli, sedangkan kategori tanpa kursi tetap tampil dengan pemilih jumlah (+ / -) biasa.
+                            </p>
+                        </div>
+                        <div wire:key="seat-map-toggle-{{ $event->seat_map_enabled ? '1' : '0' }}"
+                            class="flex items-center gap-2.5 flex-shrink-0"
+                            x-data="{ active: @js((bool) $event->seat_map_enabled) }">
+                            <button type="button"
+                                x-on:click="active = !active; $wire.toggleSeatMapEnabled()"
+                                role="switch"
+                                :aria-checked="active ? 'true' : 'false'"
+                                aria-label="{{ $event->seat_map_enabled ? 'Nonaktifkan Denah Kursi' : 'Aktifkan Denah Kursi' }}"
+                                title="{{ $event->seat_map_enabled ? 'Nonaktifkan Denah Kursi' : 'Aktifkan Denah Kursi' }}"
+                                class="cursor-pointer relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none"
+                                :class="active ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'">
+                                <span
+                                    class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform"
+                                    :class="active ? 'translate-x-6' : 'translate-x-1'"></span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-800 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-700">
+                        <h4 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider mb-4">Generate Zona & Baris Kursi</h4>
+                        @if ($seatHargaOptions->isEmpty())
+                            <div class="p-4 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-sm text-amber-700 dark:text-amber-300">
+                                Tambahkan minimal 1 kategori tiket di tab <strong>Manajemen Tiket</strong> terlebih dahulu sebelum membuat denah kursi.
+                            </div>
+                        @else
+                            <form wire:submit="generateSeatMapSection" class="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Kategori Tiket</label>
+                                    <select wire:model="seatHargaId"
+                                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                        @foreach ($seatHargaOptions as $hargaOption)
+                                            <option value="{{ $hargaOption->id }}">
+                                                {{ $hargaOption->kategori }} (Rp {{ number_format($hargaOption->effectivePrice(), 0, ',', '.') }})
+                                            </option>
+                                        @endforeach
+                                    </select>
+                                    @error('seatHargaId') <p class="text-xs text-rose-500 mt-1">{{ $message }}</p> @enderror
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Nama Zona / Section</label>
+                                    <x-admin.input wire:model="seatSection" placeholder="VIP / CAT 1 / TRIBUN" required :error="$errors->first('seatSection')" />
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Baris (pisahkan koma)</label>
+                                    <x-admin.input wire:model="seatRows" placeholder="A,B,C" required :error="$errors->first('seatRows')" />
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Kursi per Baris (angka atau koma)</label>
+                                    <x-admin.input type="text" wire:model="seatsPerRow" placeholder="Contoh: 10 atau 5,10" required :error="$errors->first('seatsPerRow')" />
+                                </div>
+                                <div class="md:col-span-2 flex justify-end pt-1">
+                                    <x-admin.button type="submit" variant="primary" class="w-full md:w-auto justify-center">
+                                        Generate Kursi
+                                    </x-admin.button>
+                                </div>
+                            </form>
+                        @endif
+                    </div>
+
+                    <div class="bg-white dark:bg-slate-800 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-700 space-y-6">
+                        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-700 pb-4">
+                            <h4 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">Preview Denah Kursi</h4>
+                            <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500"></span> Tersedia (klik untuk blokir)</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-amber-500"></span> Direservasi</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-500"></span> Terjual</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-rose-500"></span> Dinonaktifkan</span>
+                            </div>
+                        </div>
+
+                        @if ($seatSections->isEmpty())
+                            <p class="text-sm text-slate-500 dark:text-slate-400 text-center py-6">
+                                Belum ada kursi yang dibuat untuk event ini.
+                            </p>
+                        @else
+                            <div class="p-2.5 rounded-xl bg-slate-900 dark:bg-slate-950 text-white text-center text-xs font-bold tracking-[0.25em] uppercase">
+                                PANGGUNG / STAGE
+                            </div>
+                            <div class="space-y-6">
+                                @foreach ($seatSections as $sectionName => $sectionSeats)
+                                    @php
+                                        $sectionHarga = $sectionSeats->first()?->harga;
+                                        $rowsGrouped = $sectionSeats->groupBy('row_label');
+                                    @endphp
+                                    <div class="p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40 space-y-3">
+                                        <div class="flex flex-wrap items-center justify-between gap-2">
+                                            <div>
+                                                <span class="font-bold text-slate-900 dark:text-white">{{ $sectionName }}</span>
+                                                @if ($sectionHarga)
+                                                    <span class="ml-2 text-xs text-indigo-600 dark:text-indigo-400 font-semibold">
+                                                        {{ $sectionHarga->kategori }} · Rp {{ number_format($sectionHarga->effectivePrice(), 0, ',', '.') }}
+                                                    </span>
+                                                @endif
+                                                <span class="ml-2 text-xs text-slate-500">({{ $sectionSeats->where('status', 'available')->count() }}/{{ $sectionSeats->count() }} tersedia)</span>
+                                            </div>
+                                            <div class="flex items-center gap-1.5">
+                                                <x-admin.button wire:click="editSeatSection('{{ $sectionName }}')" variant="ghost"
+                                                    size="sm" icon="pencil" class="text-indigo-600" title="Edit Zona"
+                                                    loading-target="editSeatSection('{{ $sectionName }}')" />
+                                                <x-admin.button wire:click="confirmClearSeatSection('{{ $sectionName }}')" variant="ghost"
+                                                    size="sm" icon="trash-2" class="text-rose-600" title="Hapus Zona"
+                                                    loading-target="confirmClearSeatSection('{{ $sectionName }}')" />
+                                            </div>
+                                        </div>
+
+                                        <div class="space-y-2 overflow-x-auto pb-1">
+                                            @foreach ($rowsGrouped as $rowLabel => $rowSeats)
+                                                <div class="flex items-center gap-2">
+                                                    <span class="w-8 shrink-0 text-xs font-bold text-slate-500 dark:text-slate-400">{{ $rowLabel }}</span>
+                                                    <div class="flex flex-wrap gap-1.5">
+                                                        @foreach ($rowSeats as $seat)
+                                                            @php
+                                                                $seatClass = match ($seat->status) {
+                                                                    'available' => 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25',
+                                                                    'reserved' => 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/50 cursor-not-allowed',
+                                                                    'sold' => 'bg-slate-400/20 text-slate-600 dark:text-slate-400 border-slate-400/40 cursor-not-allowed',
+                                                                    'disabled' => 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40 hover:bg-rose-500/30',
+                                                                    default => 'bg-slate-200 text-slate-600',
+                                                                };
+                                                            @endphp
+                                                            <button type="button"
+                                                                wire:click="toggleSeatDisabled({{ $seat->id }})"
+                                                                @disabled(in_array($seat->status, ['reserved', 'sold'], true))
+                                                                title="{{ $seat->seat_code }} ({{ strtoupper($seat->status) }})"
+                                                                class="min-w-[44px] px-2 py-1 text-[11px] font-bold rounded-lg border transition {{ $seatClass }}">
+                                                                {{ $rowLabel }}{{ $seat->seat_number }}
+                                                            </button>
+                                                        @endforeach
+                                                    </div>
+                                                </div>
+                                            @endforeach
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            @endif
         </div>
     </div>
 
@@ -1221,17 +1413,17 @@
         <form wire:submit="saveRegistrationField" class="space-y-4">
             <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Label</label><x-admin.input wire:model="registrationField.label" required :error="$errors->first('registrationField.label')" /></div>
             <div class="grid grid-cols-2 gap-4">
-                <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Tipe</label><select wire:model.live="registrationField.type" class="w-full rounded-xl border-slate-200 dark:bg-slate-700"><option value="text">Text</option><option value="number">Number</option><option value="select">Select</option><option value="textarea">Textarea</option></select></div>
-                <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Scope</label><select wire:model="registrationField.scope" class="w-full rounded-xl border-slate-200 dark:bg-slate-700"><option value="registration">Registration</option>@if($event->registration_mode === \App\Models\Event::REGISTRATION_MODE_TEAM)<option value="member">Member</option>@endif</select></div>
+                <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Tipe</label><select wire:model.live="registrationField.type" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"><option value="text">Text</option><option value="number">Number</option><option value="select">Select</option><option value="textarea">Textarea</option></select></div>
+                <div><label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Scope</label><select wire:model="registrationField.scope" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"><option value="registration">Registration</option>@if($event->registration_mode === \App\Models\Event::REGISTRATION_MODE_TEAM)<option value="member">Member</option>@endif</select></div>
             </div>
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" wire:model="registrationField.is_required"> Required</label>
-            @if($registrationField['type'] === 'select')<div><label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Options (satu per baris)</label><textarea wire:model="registrationField.options" rows="5" class="w-full rounded-xl border-slate-200 dark:bg-slate-700"></textarea>@error('registrationField.options')<p class="text-xs text-rose-500">{{ $message }}</p>@enderror</div>@endif
+            @if($registrationField['type'] === 'select')<div><label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Options (satu per baris)</label><textarea wire:model="registrationField.options" rows="5" class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-sm text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>@error('registrationField.options')<p class="text-xs text-rose-500">{{ $message }}</p>@enderror</div>@endif
             <div class="flex justify-end gap-3"><x-admin.button type="button" x-on:click="show = false" variant="ghost">Batal</x-admin.button><x-admin.button type="submit" variant="primary">Simpan Field</x-admin.button></div>
         </form>
     </x-admin.modal>
 
     <!-- Add Ticket Modal -->
-    <x-admin.modal name="add-ticket-modal" title="Tambah Kategori Tiket" icon="plus">
+    <x-admin.modal name="add-ticket-modal" title="Tambah Kategori Tiket" icon="plus" maxWidth="3xl" :viewportScroll="true">
         <form wire:submit="addTicket" class="space-y-4">
             <div>
                 <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Nama
@@ -1239,7 +1431,7 @@
                 <x-admin.input wire:model="newHarga.kategori" placeholder="Contoh: VIP, Reguler..." required
                     :error="$errors->first('newHarga.kategori')" />
             </div>
-            <div class="grid grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Stok
                         (Qty)</label>
@@ -1252,8 +1444,6 @@
                     <x-admin.input type="number" wire:model="newHarga.harga" min="0" required
                         :error="$errors->first('newHarga.harga')" />
                 </div>
-            </div>
-            <div class="grid grid-cols-2 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Maksimal per
                         Pemesanan</label>
@@ -1265,14 +1455,14 @@
             <div>
                 <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Deskripsi
                     Tiket</label>
-                <textarea wire:model="newHarga.description" rows="3" placeholder="Deskripsi kategori tiket (opsional)"
+                <textarea wire:model="newHarga.description" rows="2" placeholder="Deskripsi kategori tiket (opsional)"
                     class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all duration-200"></textarea>
                 @error('newHarga.description')
                     <p class="text-xs text-rose-500 mt-1">{{ $message }}</p>
                 @enderror
             </div>
-            <div class="flex justify-end gap-3 mt-6">
-                <x-admin.button type="button" x-on:click="show = false" variant="ghost">Batal</x-admin.button>
+            <div class="flex flex-wrap items-center justify-end gap-3 mt-6">
+                <x-admin.button type="button" x-on:click="close()" variant="ghost">Batal</x-admin.button>
                 <x-admin.button type="submit" variant="primary" icon="save" wire:loading.attr="disabled">
                     <span wire:loading.remove wire:target="addTicket">Simpan Tiket</span>
                     <span wire:loading wire:target="addTicket">Memproses...</span>
@@ -1282,14 +1472,14 @@
     </x-admin.modal>
 
     <!-- Edit Ticket Modal -->
-    <x-admin.modal name="edit-ticket-modal" title="Edit Kategori Tiket" icon="pencil">
+    <x-admin.modal name="edit-ticket-modal" title="Edit Kategori Tiket" icon="pencil" maxWidth="3xl" :viewportScroll="true">
         <form wire:submit="updateTicket" class="space-y-4">
             <div>
                 <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Nama
                     Kategori</label>
                 <x-admin.input wire:model="editingHarga.kategori" placeholder="Contoh: VIP, Reguler..." required />
             </div>
-            <div class="grid grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Stok
                         (Qty)</label>
@@ -1300,8 +1490,6 @@
                         (Rp)</label>
                     <x-admin.input type="number" wire:model="editingHarga.harga" required />
                 </div>
-            </div>
-            <div class="grid grid-cols-2 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Maksimal per
                         Pemesanan</label>
@@ -1313,14 +1501,14 @@
             <div>
                 <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Deskripsi
                     Tiket</label>
-                <textarea wire:model="editingHarga.description" rows="3" placeholder="Deskripsi kategori tiket (opsional)"
+                <textarea wire:model="editingHarga.description" rows="2" placeholder="Deskripsi kategori tiket (opsional)"
                     class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 placeholder-slate-400 dark:placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent transition-all duration-200"></textarea>
                 @error('editingHarga.description')
                     <p class="text-xs text-rose-500 mt-1">{{ $message }}</p>
                 @enderror
             </div>
-            <div class="flex justify-end gap-3 mt-6">
-                <x-admin.button type="button" x-on:click="show = false" variant="ghost">Batal</x-admin.button>
+            <div class="flex flex-wrap items-center justify-end gap-3 mt-6">
+                <x-admin.button type="button" x-on:click="close()" variant="ghost">Batal</x-admin.button>
                 <x-admin.button type="submit" variant="primary" icon="save">Simpan Perubahan</x-admin.button>
             </div>
         </form>
@@ -1622,6 +1810,53 @@
         <x-admin.button wire:click="deleteTalent" variant="primary"
             class="w-full !bg-rose-600 hover:!bg-rose-700 !py-3 shadow-lg shadow-rose-200" icon="trash-2">
             Ya, Hapus Talent
+        </x-admin.button>
+    </x-admin.modal-delete>
+
+    <!-- Edit Seat Section Modal -->
+    <x-admin.modal name="edit-seat-section-modal" title="Edit Zona Kursi" icon="pencil" maxWidth="xl" :viewportScroll="true">
+        <form wire:submit="updateSeatSection" class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Kategori Tiket</label>
+                    <select wire:model="editingSeatHargaId"
+                        class="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-600 bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        @foreach ($seatHargaOptions as $hargaOption)
+                            <option value="{{ $hargaOption->id }}">
+                                {{ $hargaOption->kategori }} (Rp {{ number_format($hargaOption->effectivePrice(), 0, ',', '.') }})
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('editingSeatHargaId') <p class="text-xs text-rose-500 mt-1">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Nama Zona / Section</label>
+                    <x-admin.input wire:model="editingSeatSectionName" placeholder="VIP / CAT 1 / TRIBUN" required :error="$errors->first('editingSeatSectionName')" />
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Baris (pisahkan koma)</label>
+                    <x-admin.input wire:model="editingSeatRows" placeholder="A,B,C" required :error="$errors->first('editingSeatRows')" />
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Kursi per Baris (angka atau koma)</label>
+                    <x-admin.input type="text" wire:model="editingSeatsPerRow" placeholder="Contoh: 10 atau 5,10" required :error="$errors->first('editingSeatsPerRow')" />
+                </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-end gap-3 pt-2">
+                <x-admin.button type="button" x-on:click="close()" variant="ghost">Batal</x-admin.button>
+                <x-admin.button type="submit" variant="primary" icon="save" loadingTarget="updateSeatSection">
+                    Simpan Perubahan
+                </x-admin.button>
+            </div>
+        </form>
+    </x-admin.modal>
+
+    <!-- Delete Seat Section Modal -->
+    <x-admin.modal-delete name="delete-seat-section-modal" title="Hapus Zona Kursi?"
+        message="Seluruh kursi yang belum dipesan pada zona ini akan dihapus.">
+        <x-admin.button type="button" wire:click="clearSeatSection" loadingTarget="clearSeatSection"
+            variant="primary" class="w-full !bg-rose-600 hover:!bg-rose-700 !py-3 shadow-lg shadow-rose-200" icon="trash-2">
+            Ya, Hapus Zona
         </x-admin.button>
     </x-admin.modal-delete>
 

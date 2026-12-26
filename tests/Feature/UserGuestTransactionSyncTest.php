@@ -36,13 +36,13 @@ class UserGuestTransactionSyncTest extends TestCase
 
     private function createUser(string $role = 'user', array $overrides = []): User
     {
-        return User::create(array_merge([
+        return User::forceCreate(array_merge([
             'uid' => (string) Str::uuid(),
             'name' => 'Buyer User',
             'email' => 'buyer-'.Str::random(6).'@example.com',
+            'email_verified_at' => now(),
             'password' => Hash::make('password'),
             'role' => $role,
-            'status' => 'active',
         ], $overrides));
     }
 

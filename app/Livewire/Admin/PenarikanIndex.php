@@ -6,6 +6,8 @@ use App\Models\Bank;
 use App\Models\Penarikan;
 use App\Models\PlatformLegalProfile;
 use App\Services\PrivateTransferProofStorage;
+use App\Services\Reports\FinancialReportService;
+use App\Services\Reports\SpreadsheetExportService;
 use App\Services\SecureImageStorage;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -77,9 +79,9 @@ class PenarikanIndex extends Component
         $this->resetPage();
     }
 
-    public function render()
+    private function filteredQuery()
     {
-        $penarikans = Penarikan::query()
+        return Penarikan::query()
             ->with(['user'])
             ->when($this->search, function ($query) {
                 $query->where(function ($searchQuery) {
@@ -91,8 +93,38 @@ class PenarikanIndex extends Component
             ->when($this->statusFilter !== 'all', function ($query) {
                 $query->where(DB::raw('UPPER(status)'), strtoupper($this->statusFilter));
             })
-            ->orderBy('created_at', 'desc')
-            ->paginate(10);
+            ->orderBy('created_at', 'desc');
+    }
+
+    public function exportXlsx()
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
+
+        $sheets = app(FinancialReportService::class)->adminWithdrawalSheets($this->filteredQuery());
+        $fileName = 'rekap-penarikan-admin-'.now()->format('YmdHis').'.xlsx';
+
+        return app(SpreadsheetExportService::class)->downloadXlsx($fileName, $sheets);
+    }
+
+    public function exportCsv()
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
+
+        $sheets = app(FinancialReportService::class)->adminWithdrawalSheets($this->filteredQuery());
+        $sheet = $sheets[0];
+        $fileName = 'penarikan-admin-'.now()->format('YmdHis').'.csv';
+
+        return app(SpreadsheetExportService::class)->streamCsv(
+            $fileName,
+            $sheet['headers'],
+            $sheet['rows'],
+            $sheet['footer'] ?? []
+        );
+    }
+
+    public function render()
+    {
+        $penarikans = $this->filteredQuery()->paginate(10);
 
         return view('livewire.admin.penarikan-index', [
             'penarikans' => $penarikans,

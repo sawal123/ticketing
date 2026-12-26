@@ -119,6 +119,11 @@ class LandingBuyerServicesTest extends TestCase
         $homeResponse->assertSee('INV-PENDING-1');
         $homeResponse->assertSee('Konser Promo Malam');
         $homeResponse->assertSee('Lari Pagi');
+        $homeResponse->assertSee('landing-filter-panel');
+        $homeResponse->assertSee('id="temukan-acaramu"', false);
+        $homeResponse->assertDontSeeHtml('class="btn-viewall"');
+        $homeResponse->assertDontSeeHtml('class="section-label"');
+        $homeResponse->assertDontSeeHtml('class="lf-group-label"');
 
         auth()->logout();
         View::share('user', null);
@@ -132,6 +137,22 @@ class LandingBuyerServicesTest extends TestCase
         $categoryResponse->assertOk();
         $categoryResponse->assertSee('Lari Pagi');
         $categoryResponse->assertDontSee('Konser Promo Malam');
+        $categoryResponse->assertSeeHtml('href="'.url('/?kategori=olahraga#temukan-acaramu').'"');
+        $categoryResponse->assertSeeHtml('lf-chip lf-chip--cat active');
+        $this->assertSame(1, substr_count($categoryResponse->getContent(), 'class="lf-chip lf-chip--cat active"'));
+
+        $ajaxPromoResponse = $this->getJson('/?filter=promo&ajax_events=1');
+        $ajaxPromoResponse->assertOk()
+            ->assertJsonPath('activeFilter', 'promo')
+            ->assertJsonPath('activeCategory', '');
+        $this->assertStringContainsString('Konser Promo Malam', $ajaxPromoResponse->json('html'));
+        $this->assertStringNotContainsString('Lari Pagi', $ajaxPromoResponse->json('html'));
+
+        $ajaxCategoryResponse = $this->getJson('/?kategori=olahraga&ajax_events=1');
+        $ajaxCategoryResponse->assertOk()
+            ->assertJsonPath('activeCategory', 'olahraga');
+        $this->assertStringContainsString('Lari Pagi', $ajaxCategoryResponse->json('html'));
+        $this->assertStringNotContainsString('Konser Promo Malam', $ajaxCategoryResponse->json('html'));
     }
 
     public function test_order_lookup_requires_otp_and_allows_resending_own_ticket_only(): void

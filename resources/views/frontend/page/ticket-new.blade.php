@@ -35,6 +35,57 @@
             display: none !important;
             content: none !important;
         }
+        .seat-legend-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 4px;
+            display: inline-block;
+            border: 1px solid transparent;
+        }
+        .seat-legend-dot.is-available,
+        .seat-btn.is-available {
+            background: rgba(16, 185, 129, 0.14);
+            border-color: rgba(16, 185, 129, 0.55);
+            color: #10b981;
+        }
+        .seat-legend-dot.is-selected,
+        .seat-btn.is-selected {
+            background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%) !important;
+            border-color: #6366f1 !important;
+            color: #ffffff !important;
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.35);
+        }
+        .seat-legend-dot.is-locked,
+        .seat-btn.is-locked {
+            background: rgba(148, 163, 184, 0.18);
+            border-color: rgba(148, 163, 184, 0.35);
+            color: #94a3b8;
+            cursor: not-allowed;
+        }
+        .seat-legend-dot.is-disabled,
+        .seat-btn.is-disabled {
+            background: rgba(244, 63, 94, 0.14);
+            border-color: rgba(244, 63, 94, 0.4);
+            color: #f43f5e;
+            cursor: not-allowed;
+        }
+        .seat-btn {
+            min-width: 40px;
+            padding: 6px 8px;
+            border-radius: 8px;
+            border: 1px solid;
+            font-size: 11px;
+            font-weight: 800;
+            line-height: 1.1;
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+        }
+        .seat-btn.is-available:hover {
+            transform: translateY(-1px);
+            background: rgba(99, 102, 241, 0.18);
+            border-color: #6366f1;
+            color: #6366f1;
+        }
     </style>
     <div class="ticket-top-spacer"></div>
     <div class="ticket-mobile-back" style="max-width:1280px;margin:0 auto 12px;padding:0 20px;">
@@ -90,78 +141,45 @@
                     </div>
                 @endif
 
-                @if ($list->count() > 0)
+                @if (! empty($seatMapEnabled) && ! empty($seatSections) && $seatSections->isNotEmpty())
+                    <div class="panel-body" style="overflow-y: auto; max-height: 430px; padding-right: 6px;">
+                        @include('frontend.partials.seat-map-picker')
+
+                        @if (! empty($nonSeatedList) && $nonSeatedList->isNotEmpty())
+                            <div style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--border, rgba(148,163,184,0.3));">
+                                <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;opacity:0.75;margin-bottom:10px;">
+                                    Tiket Non-Kursi (Pilih Jumlah)
+                                </div>
+                                @foreach ($nonSeatedList as $hargaItem)
+                                    @include('frontend.partials.ticket-qty-tier', [
+                                        'tierItem' => $hargaItem,
+                                        'tierIndex' => $loop->index,
+                                        'wrapperClass' => 'ticket-tier',
+                                        'isMobile' => false,
+                                    ])
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+
+                    <div class="panel-total text-muted">
+                        <div>
+                            <div class="total-label">Total</div>
+                            <div class=" total">Rp 0</div>
+                        </div>
+                        <button type="submit" class="btn-checkout checkButton" disabled>
+                            Checkout →
+                        </button>
+                    </div>
+                @elseif ($list->count() > 0)
                     <div class="panel-body" style="overflow-y: auto; max-height: 430px; padding-right: 6px;">
                         @foreach ($list as $key => $hargaItem)
-                            @php
-                                $kategori = $hargaItem->kategori;
-                                $qty = $hargaItem->qty;
-                                $sold = $jmlhQty[$kategori] ?? 0;
-                                $remaining = max(0, $qty - $sold);
-                                $effectiveMax = min($hargaItem->maxOrderQty(), $remaining);
-                            @endphp
-
-                            <div class="ticket-tier">
-                                <div class="tier-info">
-                                    <div class="tier-name">
-                                        {{ $hargaItem->kategori }}
-                                    </div>
-                                    @if (!empty($hargaItem->description))
-                                        <div class="tier-description">
-                                            {{ $hargaItem->description }}
-                                        </div>
-                                    @endif
-                                    @if ($hargaItem->hasActivePromo())
-                                        <div class="tier-promo-meta" style="display:flex;align-items:center;gap:6px;margin-top:4px;">
-                                            <span class="tier-price-original" style="font-size:12px;text-decoration:line-through;opacity:0.6;">
-                                                Rp {{ number_format($hargaItem->harga, 0, ',', '.') }}
-                                            </span>
-                                            <span class="tier-promo-badge" style="display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;background:#ef4444;color:#ffffff;font-size:11px;font-weight:800;line-height:1.2;">
-                                                -{{ $hargaItem->promoDiscountPercent() }}%
-                                            </span>
-                                        </div>
-                                    @endif
-                                    <div class="tier-price">
-                                        <span class="currency">Rp</span>
-                                        {{ number_format($hargaItem->effectivePrice(), 0, ',', '.') }}
-                                    </div>
-                                </div>
-
-
-                                @if ($sold < $qty && $hargaItem->status === 'active' && $ticket->status === 'active')
-                                    <div class="qty-control ticket-quantity-control input-wrapper"
-                                        data-target="quantity{{ $loop->index }}" data-price="{{ $hargaItem->effectivePrice() }}"
-                                        data-max="{{ $effectiveMax }}">
-
-                                        <input type="hidden" name="tickets[{{ $loop->index }}][harga_id]"
-                                            value="{{ $hargaItem->id }}">
-
-                                        <button type="button" class="qty-btn btn-minus"
-                                            data-target="quantity{{ $loop->index }}" aria-label="Kurangi jumlah">
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
-                                                <path d="M5 12h14"/>
-                                            </svg>
-                                        </button>
-
-                                        <input type="text"
-                                            class="form-control qty-num p-0 qty-input text-center border-0 bg-transparent quantity{{ $loop->index }}"
-                                            value="0" max="{{ $effectiveMax }}" step="1"
-                                            name="tickets[{{ $loop->index }}][quantity]" readonly>
-
-                                        <input type="hidden" name="tickets[{{ $loop->index }}][orderBy]"
-                                            value="{{ $loop->index + 1 }}">
-
-                                        <button type="button" class="qty-btn btn-plus"
-                                            data-target="quantity{{ $loop->index }}" aria-label="Tambah jumlah">
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
-                                                <path d="M12 5v14M5 12h14"/>
-                                            </svg>
-                                        </button>
-                                    </div>
-                                @else
-                                    <div class="sold-out-badge">Sold Out</div>
-                                @endif
-                            </div>
+                            @include('frontend.partials.ticket-qty-tier', [
+                                'tierItem' => $hargaItem,
+                                'tierIndex' => $loop->index,
+                                'wrapperClass' => 'ticket-tier',
+                                'isMobile' => false,
+                            ])
                         @endforeach
                     </div>
 
@@ -374,79 +392,49 @@
                 <form action="{{ url('/checkout') }}" method="post" class="ticket-purchase-form" style="flex:1;min-height:0;display:flex;flex-direction:column;">
                     <input type="hidden" name="event_uid" value="{{ $ticket->uid }}">
 
-                    @if ($lists->count() > 0)
+                    @if (! empty($seatMapEnabled) && ! empty($seatSections) && $seatSections->isNotEmpty())
+                        @csrf
+
+                        <div class="sheet-tiers-scroll" style="flex:1;min-height:0;overflow-y:auto;padding-bottom:16px;-webkit-overflow-scrolling:touch;">
+                            @include('frontend.partials.seat-map-picker')
+
+                            @if (! empty($nonSeatedList) && $nonSeatedList->isNotEmpty())
+                                <div style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--border, rgba(148,163,184,0.3));">
+                                    <div style="font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.08em;opacity:0.75;margin-bottom:10px;">
+                                        Tiket Non-Kursi (Pilih Jumlah)
+                                    </div>
+                                    @foreach ($nonSeatedList as $hargaItemMobile)
+                                        @include('frontend.partials.ticket-qty-tier', [
+                                            'tierItem' => $hargaItemMobile,
+                                            'tierIndex' => $loop->index,
+                                            'wrapperClass' => 'sheet-tier',
+                                            'isMobile' => true,
+                                        ])
+                                    @endforeach
+                                </div>
+                            @endif
+                        </div>
+
+                        <div class="sheet-total" style="flex-shrink:0;padding:14px 0 4px;margin-top:0;border-top:1px solid var(--border);">
+                            <div>
+                                <div class="sheet-total-label">Total</div>
+                                <div class="sheet-total-amount total">Rp 0</div>
+                            </div>
+                            <button type="submit" class="btn-checkout checkButton" disabled style="padding:14px 24px;">
+                                Check Out →
+                            </button>
+                        </div>
+                    @elseif ($lists->count() > 0)
                         @csrf
 
                         <div class="sheet-tiers-scroll" style="flex:1;min-height:0;overflow-y:auto;padding-bottom:16px;-webkit-overflow-scrolling:touch;">
                         @foreach ($lists as $key => $hargaItemMobile)
-                            @php
-                                $kategoriMob = $hargaItemMobile->kategori;
-                                $qtyMob = $hargaItemMobile->qty;
-                                $soldMob = $jmlhQty[$kategoriMob] ?? 0;
-                                $remainingMob = max(0, $qtyMob - $soldMob);
-                                $effectiveMaxMob = min($hargaItemMobile->maxOrderQty(), $remainingMob);
-                            @endphp
-
-                            <div class="sheet-tier">
-                                <div class="tier-info">
-                                    <div class="tier-name">
-                                        {{ $hargaItemMobile->kategori }}
-                                    </div>
-                                    @if (!empty($hargaItemMobile->description))
-                                        <div class="tier-description">
-                                            {{ $hargaItemMobile->description }}
-                                        </div>
-                                    @endif
-                                    @if ($hargaItemMobile->hasActivePromo())
-                                        <div class="tier-promo-meta" style="display:flex;align-items:center;gap:6px;margin-top:4px;">
-                                            <span class="tier-price-original" style="font-size:12px;text-decoration:line-through;opacity:0.6;">
-                                                Rp {{ number_format($hargaItemMobile->harga, 0, ',', '.') }}
-                                            </span>
-                                            <span class="tier-promo-badge" style="display:inline-flex;align-items:center;padding:2px 7px;border-radius:999px;background:#ef4444;color:#ffffff;font-size:11px;font-weight:800;line-height:1.2;">
-                                                -{{ $hargaItemMobile->promoDiscountPercent() }}%
-                                            </span>
-                                        </div>
-                                    @endif
-                                    <div class="tier-price">
-                                        <span class="currency">Rp</span>
-                                        {{ number_format($hargaItemMobile->effectivePrice(), 0, ',', '.') }}
-                                    </div>
-                                </div>
-
-                                @if ($soldMob < $qtyMob && $hargaItemMobile->status === 'active' && $ticket->status === 'active')
-                                    <div class="qty-control ticket-quantity-control input-wrapper"
-                                        data-target="quantity{{ $loop->index }}"
-                                        data-price="{{ $hargaItemMobile->effectivePrice() }}" data-max="{{ $effectiveMaxMob }}">
-
-                                        <input type="hidden" name="tickets[{{ $loop->index }}][harga_id]"
-                                            value="{{ $hargaItemMobile->id }}">
-
-                                        <button type="button" class="qty-btn btn-minus"
-                                            data-target="quantity{{ $loop->index }}" aria-label="Kurangi jumlah">
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
-                                                <path d="M5 12h14"/>
-                                            </svg>
-                                        </button>
-
-                                        <input type="text"
-                                            class="qty-num qty-input text-center border-0 bg-transparent quantity{{ $loop->index }}"
-                                            min="0" max="{{ $effectiveMaxMob }}" step="1" value="0"
-                                            name="tickets[{{ $loop->index }}][quantity]" readonly>
-
-                                        <input type="hidden" name="tickets[{{ $loop->index }}][orderBy]"
-                                            value="{{ $loop->index + 1 }}">
-
-                                        <button type="button" class="qty-btn btn-plus"
-                                            data-target="quantity{{ $loop->index }}" aria-label="Tambah jumlah">
-                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
-                                                <path d="M12 5v14M5 12h14"/>
-                                            </svg>
-                                        </button>
-                                    </div>
-                                @else
-                                    <div class="sold-out-badge">Sold Out</div>
-                                @endif
-                            </div>
+                            @include('frontend.partials.ticket-qty-tier', [
+                                'tierItem' => $hargaItemMobile,
+                                'tierIndex' => $loop->index,
+                                'wrapperClass' => 'sheet-tier',
+                                'isMobile' => true,
+                            ])
                         @endforeach
                         </div>
 
@@ -615,11 +603,54 @@
         // Ambil semua elemen total dan tombol checkout (baik Desktop maupun Mobile)
         const totalDisplays = document.querySelectorAll(".total");
         const checkButtons = document.querySelectorAll(".checkButton");
+        const isSeatMapMode = {{ ! empty($seatMapEnabled) && ! empty($seatSections) && $seatSections->isNotEmpty() ? 'true' : 'false' }};
+        const selectedSeatMap = new Map();
+
+        function syncSeatMapUi() {
+            let grandTotal = 0;
+            const seatCodes = [];
+
+            selectedSeatMap.forEach(item => {
+                grandTotal += item.price;
+                seatCodes.push(item.seatCode);
+            });
+
+            document.querySelectorAll(".seat-btn").forEach(btn => {
+                const seatId = btn.getAttribute("data-seat-id");
+                if (selectedSeatMap.has(seatId)) {
+                    btn.classList.add("is-selected");
+                } else {
+                    btn.classList.remove("is-selected");
+                }
+            });
+
+            document.querySelectorAll(".selected-seats-preview").forEach(el => {
+                el.textContent = seatCodes.length > 0 ? seatCodes.join(", ") : "Belum memilih kursi";
+            });
+
+            document.querySelectorAll(".seat-inputs-holder").forEach(holder => {
+                holder.innerHTML = "";
+                selectedSeatMap.forEach(item => {
+                    const input = document.createElement("input");
+                    input.type = "hidden";
+                    input.name = "seat_ids[]";
+                    input.value = item.seatId;
+                    holder.appendChild(input);
+                });
+            });
+
+            return {
+                total: grandTotal,
+                count: selectedSeatMap.size
+            };
+        }
 
         // 🔥 FUNGSI HITUNG TOTAL
         function calculateGrandTotal() {
-            let grandTotal = 0;
-            let totalQty = 0;
+            const seatSummary = isSeatMapMode ? syncSeatMapUi() : { total: 0, count: 0 };
+
+            let grandTotal = seatSummary.total;
+            let totalQty = seatSummary.count;
 
             const categories = new Map();
 
@@ -650,7 +681,7 @@
             });
 
             checkButtons.forEach(btn => {
-                btn.disabled = (grandTotal <= 0);
+                btn.disabled = (totalQty <= 0);
             });
 
             // Update state tombol plus berdasarkan limit kategori masing-masing (data-max per wrapper)
@@ -675,6 +706,45 @@
 
         // 🔥 EVENT LISTENER UNTUK KLIK (DELEGASI)
         document.addEventListener("click", function(e) {
+            const seatBtn = e.target.closest(".seat-btn");
+            if (seatBtn && seatBtn.getAttribute("data-available") === "1") {
+                const seatId = seatBtn.getAttribute("data-seat-id");
+                const seatCode = seatBtn.getAttribute("data-seat-code") || seatBtn.textContent.trim();
+                const hargaId = seatBtn.getAttribute("data-harga-id");
+                const price = parseFloat(seatBtn.getAttribute("data-price")) || 0;
+                const maxOrder = parseInt(seatBtn.getAttribute("data-max")) || 1;
+
+                if (selectedSeatMap.has(seatId)) {
+                    selectedSeatMap.delete(seatId);
+                } else {
+                    let countInCategory = 0;
+                    selectedSeatMap.forEach(item => {
+                        if (item.hargaId === hargaId) {
+                            countInCategory++;
+                        }
+                    });
+
+                    if (countInCategory >= maxOrder) {
+                        if (typeof Swal !== "undefined") {
+                            Swal.fire({
+                                icon: 'info',
+                                title: 'Batas Pemesanan',
+                                text: `Maksimal ${maxOrder} kursi dapat dipilih untuk kategori ini.`,
+                                background: '#16152a',
+                                color: '#fff',
+                                confirmButtonColor: '#6366f1'
+                            });
+                        }
+                        return;
+                    }
+
+                    selectedSeatMap.set(seatId, { seatId, seatCode, hargaId, price });
+                }
+
+                calculateGrandTotal();
+                return;
+            }
+
             const btnPlus = e.target.closest(".btn-plus");
             const btnMinus = e.target.closest(".btn-minus");
 
@@ -831,5 +901,31 @@
 
         // Inisialisasi awal
         calculateGrandTotal();
+
+        (function initCampaignCountdowns() {
+            const nodes = document.querySelectorAll('.campaign-countdown[data-countdown-until]');
+            if (!nodes.length) return;
+
+            const updateCountdowns = () => {
+                const nowMs = Date.now();
+                nodes.forEach(el => {
+                    const targetMs = Date.parse(el.getAttribute('data-countdown-until'));
+                    if (Number.isNaN(targetMs)) return;
+                    const diffSec = Math.max(0, Math.floor((targetMs - nowMs) / 1000));
+                    if (diffSec === 0) {
+                        el.textContent = 'Berakhir';
+                        return;
+                    }
+                    const d = Math.floor(diffSec / 86400);
+                    const h = Math.floor((diffSec % 86400) / 3600);
+                    const m = Math.floor((diffSec % 3600) / 60);
+                    const s = diffSec % 60;
+                    el.textContent = (d > 0 ? `${d}h ` : '') + `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+                });
+            };
+
+            updateCountdowns();
+            setInterval(updateCountdowns, 1000);
+        })();
     </script>
 @endsection

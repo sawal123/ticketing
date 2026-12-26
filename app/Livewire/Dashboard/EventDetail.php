@@ -11,13 +11,17 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\EventRegistrationField;
 use App\Models\EventRegistrationMember;
+use App\Models\EventSeat;
 use App\Models\Harga;
 use App\Models\Talent;
 use App\Services\Agreements\AgreementPreviewService;
 use App\Services\Agreements\AgreementSignedUploadService;
 use App\Services\Agreements\AgreementVersioningService;
+use App\Services\Reports\FinancialReportService;
 use App\Services\Reports\FinancialSnapshotService;
+use App\Services\Reports\SpreadsheetExportService;
 use App\Services\SecureImageStorage;
+use App\Services\Tickets\EventSeatMapService;
 use App\Services\Tickets\GateTokenService;
 use App\Support\ExportSanitizer;
 use Carbon\Carbon;
@@ -25,6 +29,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
@@ -99,6 +104,18 @@ class EventDetail extends Component
         'is_promo' => false,
         'promo_type' => 'persen',
         'promo_value' => null,
+        'is_bundle' => false,
+        'bundle_size' => 2,
+        'bundle_normal_price' => null,
+        'early_bird_enabled' => false,
+        'early_bird_price' => null,
+        'early_bird_quota' => null,
+        'early_bird_ends_at' => null,
+        'flash_sale_enabled' => false,
+        'flash_sale_price' => null,
+        'flash_sale_starts_at' => null,
+        'flash_sale_ends_at' => null,
+        'flash_sale_quota' => null,
     ];
 
     public $editingHargaId;
@@ -112,6 +129,18 @@ class EventDetail extends Component
         'is_promo' => false,
         'promo_type' => 'persen',
         'promo_value' => null,
+        'is_bundle' => false,
+        'bundle_size' => 2,
+        'bundle_normal_price' => null,
+        'early_bird_enabled' => false,
+        'early_bird_price' => null,
+        'early_bird_quota' => null,
+        'early_bird_ends_at' => null,
+        'flash_sale_enabled' => false,
+        'flash_sale_price' => null,
+        'flash_sale_starts_at' => null,
+        'flash_sale_ends_at' => null,
+        'flash_sale_quota' => null,
     ];
 
     public $registrationField = ['label' => '', 'type' => 'text', 'scope' => 'registration', 'is_required' => false, 'options' => ''];
@@ -144,6 +173,26 @@ class EventDetail extends Component
 
     public $existingTalentImage;
 
+    public string $seatSection = 'VIP';
+
+    public ?int $seatHargaId = null;
+
+    public string $seatRows = 'A,B,C';
+
+    public string $seatsPerRow = '10';
+
+    public ?string $deletingSeatSection = null;
+
+    public ?string $editingSeatOriginalSection = null;
+
+    public ?int $editingSeatHargaId = null;
+
+    public string $editingSeatSectionName = '';
+
+    public string $editingSeatRows = '';
+
+    public string $editingSeatsPerRow = '';
+
     protected $queryString = [
         'activeTab' => ['except' => 'umum'],
         'perPage' => ['except' => 10],
@@ -167,7 +216,7 @@ class EventDetail extends Component
 
     private function allowedTabs(): array
     {
-        return ['umum', 'tiket', 'mou', 'transaksi', 'form-pendaftaran', 'peserta'];
+        return ['umum', 'tiket', 'seat-map', 'mou', 'transaksi', 'form-pendaftaran', 'peserta'];
     }
 
     private function allowedParticipantStatuses(): array
@@ -283,7 +332,7 @@ class EventDetail extends Component
 
         if ($this->activeTab === 'umum') {
             $with[] = 'talents';
-        } elseif ($this->activeTab === 'tiket') {
+        } elseif ($this->activeTab === 'tiket' || $this->activeTab === 'seat-map') {
             $with['hargas'] = function ($query) {
                 $query->withSum(['hargaCarts as sold_count' => function ($q) {
                     $q->whereHas('cart', function ($c) {
@@ -842,6 +891,19 @@ class EventDetail extends Component
         return response()->stream($callback, 200, $headers);
     }
 
+    public function exportXlsx()
+    {
+        $this->sanitizeFilters();
+
+        $event = $this->getEventData();
+        $rows = $this->getExportQuery()->get();
+        $exportTotals = $this->exportSnapshotTotalsFromRows($rows);
+        $sheets = app(FinancialReportService::class)->organizerEventTransactionSheets($event, $rows, $exportTotals);
+        $fileName = 'transaksi-event-'.Str::slug($event->event).'-'.now()->format('YmdHis').'.xlsx';
+
+        return app(SpreadsheetExportService::class)->downloadXlsx($fileName, $sheets);
+    }
+
     public function setTab($tab)
     {
         $this->activeTab = $tab;
@@ -1086,6 +1148,18 @@ class EventDetail extends Component
             'is_promo' => false,
             'promo_type' => 'persen',
             'promo_value' => null,
+            'is_bundle' => false,
+            'bundle_size' => 2,
+            'bundle_normal_price' => null,
+            'early_bird_enabled' => false,
+            'early_bird_price' => null,
+            'early_bird_quota' => null,
+            'early_bird_ends_at' => null,
+            'flash_sale_enabled' => false,
+            'flash_sale_price' => null,
+            'flash_sale_starts_at' => null,
+            'flash_sale_ends_at' => null,
+            'flash_sale_quota' => null,
         ];
 
         $this->dispatch('open-modal', name: 'add-ticket-modal');
@@ -1110,12 +1184,29 @@ class EventDetail extends Component
             'newHarga.is_promo' => 'nullable|boolean',
             'newHarga.promo_type' => 'nullable|in:rupiah,persen',
             'newHarga.promo_value' => 'nullable|integer|min:0',
+            'newHarga.is_bundle' => 'nullable|boolean',
+            'newHarga.bundle_size' => 'nullable|integer|min:1|max:50',
+            'newHarga.bundle_normal_price' => 'nullable|integer|min:0',
+            'newHarga.early_bird_enabled' => 'nullable|boolean',
+            'newHarga.early_bird_price' => 'nullable|integer|min:0',
+            'newHarga.early_bird_quota' => 'nullable|integer|min:1',
+            'newHarga.early_bird_ends_at' => 'nullable|date',
+            'newHarga.flash_sale_enabled' => 'nullable|boolean',
+            'newHarga.flash_sale_price' => 'nullable|integer|min:0',
+            'newHarga.flash_sale_starts_at' => 'nullable|date',
+            'newHarga.flash_sale_ends_at' => 'nullable|date',
+            'newHarga.flash_sale_quota' => 'nullable|integer|min:1',
         ], [
             'newHarga.kategori.unique' => 'Nama kategori tiket sudah digunakan pada event ini.',
         ]);
 
         $promoPayload = $this->resolveValidatedPromoPayload($this->newHarga, 'newHarga');
         if ($promoPayload === null) {
+            return;
+        }
+
+        $campaignPayload = $this->resolveValidatedCampaignAndBundlePayload($this->newHarga, 'newHarga');
+        if ($campaignPayload === null) {
             return;
         }
 
@@ -1141,6 +1232,10 @@ class EventDetail extends Component
             $attributes = array_merge($attributes, $promoPayload);
         }
 
+        if (Schema::hasColumn('hargas', 'is_bundle')) {
+            $attributes = array_merge($attributes, $campaignPayload);
+        }
+
         Harga::create($attributes);
 
         $this->dispatch('close-modal', name: 'add-ticket-modal');
@@ -1161,6 +1256,18 @@ class EventDetail extends Component
             'is_promo' => (bool) ($harga->is_promo ?? false),
             'promo_type' => $harga->promo_type ?: 'persen',
             'promo_value' => $harga->promo_value,
+            'is_bundle' => (bool) ($harga->is_bundle ?? false),
+            'bundle_size' => max(2, (int) ($harga->bundle_size ?? 2)),
+            'bundle_normal_price' => $harga->bundle_normal_price,
+            'early_bird_enabled' => (bool) ($harga->early_bird_enabled ?? false),
+            'early_bird_price' => $harga->early_bird_price,
+            'early_bird_quota' => $harga->early_bird_quota,
+            'early_bird_ends_at' => $harga->early_bird_ends_at?->timezone('Asia/Jakarta')->format('Y-m-d\TH:i'),
+            'flash_sale_enabled' => (bool) ($harga->flash_sale_enabled ?? false),
+            'flash_sale_price' => $harga->flash_sale_price,
+            'flash_sale_starts_at' => $harga->flash_sale_starts_at?->timezone('Asia/Jakarta')->format('Y-m-d\TH:i'),
+            'flash_sale_ends_at' => $harga->flash_sale_ends_at?->timezone('Asia/Jakarta')->format('Y-m-d\TH:i'),
+            'flash_sale_quota' => $harga->flash_sale_quota,
         ];
 
         $this->dispatch('open-modal', name: 'edit-ticket-modal');
@@ -1177,10 +1284,27 @@ class EventDetail extends Component
             'editingHarga.is_promo' => 'nullable|boolean',
             'editingHarga.promo_type' => 'nullable|in:rupiah,persen',
             'editingHarga.promo_value' => 'nullable|integer|min:0',
+            'editingHarga.is_bundle' => 'nullable|boolean',
+            'editingHarga.bundle_size' => 'nullable|integer|min:1|max:50',
+            'editingHarga.bundle_normal_price' => 'nullable|integer|min:0',
+            'editingHarga.early_bird_enabled' => 'nullable|boolean',
+            'editingHarga.early_bird_price' => 'nullable|integer|min:0',
+            'editingHarga.early_bird_quota' => 'nullable|integer|min:1',
+            'editingHarga.early_bird_ends_at' => 'nullable|date',
+            'editingHarga.flash_sale_enabled' => 'nullable|boolean',
+            'editingHarga.flash_sale_price' => 'nullable|integer|min:0',
+            'editingHarga.flash_sale_starts_at' => 'nullable|date',
+            'editingHarga.flash_sale_ends_at' => 'nullable|date',
+            'editingHarga.flash_sale_quota' => 'nullable|integer|min:1',
         ]);
 
         $promoPayload = $this->resolveValidatedPromoPayload($this->editingHarga, 'editingHarga');
         if ($promoPayload === null) {
+            return;
+        }
+
+        $campaignPayload = $this->resolveValidatedCampaignAndBundlePayload($this->editingHarga, 'editingHarga');
+        if ($campaignPayload === null) {
             return;
         }
 
@@ -1211,6 +1335,10 @@ class EventDetail extends Component
 
         if (Schema::hasColumn('hargas', 'is_promo')) {
             $attributes = array_merge($attributes, $promoPayload);
+        }
+
+        if (Schema::hasColumn('hargas', 'is_bundle')) {
+            $attributes = array_merge($attributes, $campaignPayload);
         }
 
         $harga->update($attributes);
@@ -1329,6 +1457,158 @@ class EventDetail extends Component
             'is_promo' => true,
             'promo_type' => $promoType,
             'promo_value' => $promoValue,
+        ];
+    }
+
+    private function resolveValidatedCampaignAndBundlePayload(array $input, string $prefix): ?array
+    {
+        $basePrice = (int) ($input['harga'] ?? 0);
+
+        $isPromo = filter_var($input['is_promo'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $isBundle = filter_var($input['is_bundle'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $earlyEnabled = filter_var($input['early_bird_enabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $flashEnabled = filter_var($input['flash_sale_enabled'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        if (((int) $isPromo + (int) $earlyEnabled + (int) $flashEnabled) > 1) {
+            $this->addError($prefix.'.promo_mode', 'Pilih hanya satu skema harga antara Harga Promo, Early Bird Otomatis, atau Flash Sale Berjadwal.');
+
+            return null;
+        }
+
+        $bundleSize = 1;
+        $bundleNormalPrice = null;
+
+        if ($isBundle) {
+            $bundleSize = (int) ($input['bundle_size'] ?? 0);
+            if ($bundleSize < 2 || $bundleSize > 50) {
+                $this->addError($prefix.'.bundle_size', 'Jumlah tiket per paket bundling minimal 2 dan maksimal 50.');
+
+                return null;
+            }
+
+            $rawNormalPrice = $input['bundle_normal_price'] ?? null;
+            if ($rawNormalPrice !== null && $rawNormalPrice !== '') {
+                $bundleNormalPrice = (int) $rawNormalPrice;
+                if ($bundleNormalPrice <= $basePrice) {
+                    $this->addError($prefix.'.bundle_normal_price', 'Harga normal pembanding bundling harus lebih besar dari harga paket.');
+
+                    return null;
+                }
+            }
+        }
+
+        $earlyPrice = null;
+        $earlyQuota = null;
+        $earlyEndsAt = null;
+
+        if ($earlyEnabled) {
+            if ($basePrice <= 0) {
+                $this->addError($prefix.'.harga', 'Harga normal harus lebih dari 0 untuk Early Bird.');
+
+                return null;
+            }
+
+            $earlyPrice = (int) ($input['early_bird_price'] ?? 0);
+            if ($earlyPrice < 1 || $earlyPrice >= $basePrice) {
+                $this->addError($prefix.'.early_bird_price', 'Harga Early Bird harus minimal Rp 1 dan lebih rendah dari harga normal.');
+
+                return null;
+            }
+
+            $rawEarlyQuota = $input['early_bird_quota'] ?? null;
+            if ($rawEarlyQuota !== null && $rawEarlyQuota !== '') {
+                $earlyQuota = (int) $rawEarlyQuota;
+                if ($earlyQuota < 1) {
+                    $this->addError($prefix.'.early_bird_quota', 'Kuota Early Bird minimal 1 tiket.');
+
+                    return null;
+                }
+            }
+
+            $rawEarlyEndsAt = trim((string) ($input['early_bird_ends_at'] ?? ''));
+            if ($rawEarlyEndsAt !== '') {
+                try {
+                    $earlyEndsAt = Carbon::parse($rawEarlyEndsAt, 'Asia/Jakarta');
+                } catch (\Throwable) {
+                    $this->addError($prefix.'.early_bird_ends_at', 'Format waktu selesai Early Bird tidak valid.');
+
+                    return null;
+                }
+            }
+
+            if ($earlyQuota === null && $earlyEndsAt === null) {
+                $this->addError($prefix.'.early_bird_quota', 'Isi minimal kuota atau batas waktu agar Early Bird dapat berpindah otomatis.');
+
+                return null;
+            }
+        }
+
+        $flashPrice = null;
+        $flashStartsAt = null;
+        $flashEndsAt = null;
+        $flashQuota = null;
+
+        if ($flashEnabled) {
+            if ($basePrice <= 0) {
+                $this->addError($prefix.'.harga', 'Harga normal harus lebih dari 0 untuk Flash Sale.');
+
+                return null;
+            }
+
+            $flashPrice = (int) ($input['flash_sale_price'] ?? 0);
+            if ($flashPrice < 1 || $flashPrice >= $basePrice) {
+                $this->addError($prefix.'.flash_sale_price', 'Harga Flash Sale harus minimal Rp 1 dan lebih rendah dari harga normal.');
+
+                return null;
+            }
+
+            $rawStarts = trim((string) ($input['flash_sale_starts_at'] ?? ''));
+            $rawEnds = trim((string) ($input['flash_sale_ends_at'] ?? ''));
+            if ($rawStarts === '' || $rawEnds === '') {
+                $this->addError($prefix.'.flash_sale_starts_at', 'Jadwal mulai dan selesai Flash Sale wajib diisi.');
+
+                return null;
+            }
+
+            try {
+                $flashStartsAt = Carbon::parse($rawStarts, 'Asia/Jakarta');
+                $flashEndsAt = Carbon::parse($rawEnds, 'Asia/Jakarta');
+            } catch (\Throwable) {
+                $this->addError($prefix.'.flash_sale_starts_at', 'Format tanggal & waktu Flash Sale tidak valid.');
+
+                return null;
+            }
+
+            if ($flashEndsAt->lte($flashStartsAt)) {
+                $this->addError($prefix.'.flash_sale_ends_at', 'Waktu selesai Flash Sale harus setelah waktu mulai.');
+
+                return null;
+            }
+
+            $rawFlashQuota = $input['flash_sale_quota'] ?? null;
+            if ($rawFlashQuota !== null && $rawFlashQuota !== '') {
+                $flashQuota = (int) $rawFlashQuota;
+                if ($flashQuota < 1) {
+                    $this->addError($prefix.'.flash_sale_quota', 'Kuota Flash Sale minimal 1 tiket.');
+
+                    return null;
+                }
+            }
+        }
+
+        return [
+            'is_bundle' => $isBundle,
+            'bundle_size' => $bundleSize,
+            'bundle_normal_price' => $bundleNormalPrice,
+            'early_bird_enabled' => $earlyEnabled,
+            'early_bird_price' => $earlyPrice,
+            'early_bird_quota' => $earlyQuota,
+            'early_bird_ends_at' => $earlyEndsAt,
+            'flash_sale_enabled' => $flashEnabled,
+            'flash_sale_price' => $flashPrice,
+            'flash_sale_starts_at' => $flashStartsAt,
+            'flash_sale_ends_at' => $flashEndsAt,
+            'flash_sale_quota' => $flashQuota,
         ];
     }
 
@@ -1511,6 +1791,18 @@ class EventDetail extends Component
                 ->first();
         }
 
+        $seatHargaOptions = collect();
+        $seatSections = collect();
+        if ($this->activeTab === 'seat-map') {
+            $seatHargaOptions = $event->hargas->sortBy('harga')->values();
+            if ($this->seatHargaId === null && $seatHargaOptions->isNotEmpty()) {
+                $this->seatHargaId = (int) $seatHargaOptions->first()->id;
+            }
+            if (Schema::hasTable('event_seats')) {
+                $seatSections = $event->seats()->with('harga')->get()->groupBy('section');
+            }
+        }
+
         return view('livewire.dashboard.event-detail', [
             'event' => $event,
             'metrics' => $metrics,
@@ -1532,6 +1824,8 @@ class EventDetail extends Component
             'mouSignedAwaitingReview' => $mouSignedAwaitingReview,
             'mouSignedRejected' => $mouSignedRejected,
             'mouCompleted' => $mouCompleted,
+            'seatHargaOptions' => $seatHargaOptions,
+            'seatSections' => $seatSections,
             'ticketTourSteps' => $this->activeTab === 'tiket' && auth()->user()?->role === 'penyewa'
                 ? $this->ticketTourSteps()
                 : [],
@@ -1875,5 +2169,292 @@ class EventDetail extends Component
             ->sum('quantity');
 
         return max((int) $harga->sold_qty + (int) $harga->reserved_qty, $cartQuantity);
+    }
+
+    public function toggleSeatMapEnabled(): void
+    {
+        $event = $this->getEventData();
+
+        if (! Schema::hasColumn('events', 'seat_map_enabled')) {
+            session()->flash('error', 'Skema denah kursi belum dimigrasi.');
+
+            return;
+        }
+
+        $nextState = ! (bool) ($event->seat_map_enabled ?? false);
+        $event->update(['seat_map_enabled' => $nextState]);
+
+        session()->flash(
+            'message',
+            $nextState
+                ? 'Denah kursi interaktif diaktifkan untuk event ini.'
+                : 'Denah kursi interaktif dinonaktifkan (kembali ke mode pilih jumlah tiket).'
+        );
+    }
+
+    public function generateSeatMapSection(EventSeatMapService $seatMapService): void
+    {
+        $event = $this->getEventData();
+
+        if (! Schema::hasTable('event_seats')) {
+            session()->flash('error', 'Tabel denah kursi belum tersedia.');
+
+            return;
+        }
+
+        $validated = $this->validate([
+            'seatHargaId' => ['required', 'integer'],
+            'seatSection' => ['required', 'string', 'max:64'],
+            'seatRows' => ['required', 'string', 'max:255'],
+            'seatsPerRow' => ['required', 'string', 'max:255'],
+        ], [
+            'seatHargaId.required' => 'Pilih kategori tiket untuk zona kursi ini.',
+            'seatSection.required' => 'Nama zona/section harus diisi.',
+            'seatRows.required' => 'Daftar baris kursi harus diisi (contoh: A,B,C).',
+            'seatsPerRow.required' => 'Jumlah kursi per baris wajib diisi (contoh: 10 atau 5,10).',
+        ]);
+
+        $harga = Harga::where('id', (int) $validated['seatHargaId'])
+            ->where('uid', $event->uid)
+            ->firstOrFail();
+
+        $parsed = $this->parseSeatRowsAndCountsInput(
+            (string) $validated['seatRows'],
+            (string) $validated['seatsPerRow'],
+            'seatRows',
+            'seatsPerRow'
+        );
+        if ($parsed === null) {
+            return;
+        }
+
+        try {
+            $created = $seatMapService->generateSectionSeats(
+                $event,
+                $harga,
+                (string) $validated['seatSection'],
+                $parsed['rows'],
+                $parsed['counts']
+            );
+
+            if (! ($event->seat_map_enabled ?? false) && Schema::hasColumn('events', 'seat_map_enabled')) {
+                $event->update(['seat_map_enabled' => true]);
+            }
+
+            session()->flash('message', "Berhasil menambahkan {$created} kursi pada zona ".strtoupper(trim($validated['seatSection'])).'.');
+        } catch (ValidationException $e) {
+            $this->flashSeatValidationErrors($e, [
+                'seatsPerRow' => 'seatsPerRow',
+                'rows' => 'seatRows',
+                'section' => 'seatSection',
+                'harga_id' => 'seatHargaId',
+            ], 'seatSection', 'Gagal membuat kursi.');
+        }
+    }
+
+    public function editSeatSection(string $section): void
+    {
+        $event = $this->getEventData();
+
+        if (! Schema::hasTable('event_seats')) {
+            return;
+        }
+
+        $seats = $event->seats()->where('section', $section)->get();
+        if ($seats->isEmpty()) {
+            session()->flash('error', 'Zona kursi tidak ditemukan.');
+
+            return;
+        }
+
+        $this->resetValidation();
+        $rowsGrouped = $seats->groupBy('row_label');
+        $rowCounts = $rowsGrouped->map(fn ($group) => $group->count())->values();
+        $uniqueCounts = $rowCounts->unique();
+
+        $this->editingSeatOriginalSection = $section;
+        $this->editingSeatHargaId = (int) ($seats->first()?->harga_id ?? 0);
+        $this->editingSeatSectionName = $section;
+        $this->editingSeatRows = $rowsGrouped->keys()->implode(',');
+        $this->editingSeatsPerRow = $uniqueCounts->count() === 1
+            ? (string) $uniqueCounts->first()
+            : $rowCounts->implode(',');
+
+        $this->dispatch('open-modal', name: 'edit-seat-section-modal');
+    }
+
+    public function updateSeatSection(EventSeatMapService $seatMapService): void
+    {
+        $event = $this->getEventData();
+
+        if (! Schema::hasTable('event_seats') || ! filled($this->editingSeatOriginalSection)) {
+            $this->dispatch('close-modal', name: 'edit-seat-section-modal');
+
+            return;
+        }
+
+        $validated = $this->validate([
+            'editingSeatHargaId' => ['required', 'integer'],
+            'editingSeatSectionName' => ['required', 'string', 'max:64'],
+            'editingSeatRows' => ['required', 'string', 'max:255'],
+            'editingSeatsPerRow' => ['required', 'string', 'max:255'],
+        ], [
+            'editingSeatHargaId.required' => 'Pilih kategori tiket untuk zona kursi ini.',
+            'editingSeatSectionName.required' => 'Nama zona/section harus diisi.',
+            'editingSeatRows.required' => 'Daftar baris kursi harus diisi (contoh: A,B,C).',
+            'editingSeatsPerRow.required' => 'Jumlah kursi per baris wajib diisi (contoh: 10 atau 5,10).',
+        ]);
+
+        $harga = Harga::where('id', (int) $validated['editingSeatHargaId'])
+            ->where('uid', $event->uid)
+            ->firstOrFail();
+
+        $parsed = $this->parseSeatRowsAndCountsInput(
+            (string) $validated['editingSeatRows'],
+            (string) $validated['editingSeatsPerRow'],
+            'editingSeatRows',
+            'editingSeatsPerRow'
+        );
+        if ($parsed === null) {
+            return;
+        }
+
+        try {
+            $result = $seatMapService->updateSectionSeats(
+                $event,
+                (string) $this->editingSeatOriginalSection,
+                $harga,
+                (string) $validated['editingSeatSectionName'],
+                $parsed['rows'],
+                $parsed['counts']
+            );
+
+            $updatedName = strtoupper(trim((string) $validated['editingSeatSectionName']));
+            $this->editingSeatOriginalSection = null;
+            $this->dispatch('close-modal', name: 'edit-seat-section-modal');
+            session()->flash('message', "Zona {$updatedName} berhasil diperbarui (total {$result['total']} kursi).");
+        } catch (ValidationException $e) {
+            $this->flashSeatValidationErrors($e, [
+                'seatsPerRow' => 'editingSeatsPerRow',
+                'rows' => 'editingSeatRows',
+                'section' => 'editingSeatSectionName',
+                'harga_id' => 'editingSeatHargaId',
+            ], 'editingSeatSectionName', 'Gagal memperbarui zona kursi.');
+        }
+    }
+
+    /**
+     * @return array{rows: array<int, string>, counts: array<int, int>}|null
+     */
+    private function parseSeatRowsAndCountsInput(string $rowsInput, string $perRowInput, string $rowsField, string $perRowField): ?array
+    {
+        $rowLabels = collect(preg_split('/[\s,;]+/', $rowsInput) ?: [])
+            ->map(fn ($label) => Str::upper(trim((string) $label)))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        if ($rowLabels === []) {
+            $this->addError($rowsField, 'Minimal 1 label baris kursi wajib diisi.');
+
+            return null;
+        }
+
+        $seatCountTokens = preg_split('/[\s,;]+/', trim($perRowInput), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+        $seatCountsPerRow = [];
+
+        foreach ($seatCountTokens as $token) {
+            if (preg_match('/^\d+$/', $token) !== 1) {
+                $this->addError($perRowField, 'Kursi per baris harus berupa angka 1-50 (pisahkan dengan koma untuk tiap baris, contoh: 5,10).');
+
+                return null;
+            }
+
+            $count = (int) $token;
+            if ($count < 1 || $count > 50) {
+                $this->addError($perRowField, 'Jumlah kursi setiap baris harus antara 1 sampai 50.');
+
+                return null;
+            }
+
+            $seatCountsPerRow[] = $count;
+        }
+
+        if ($seatCountsPerRow === []) {
+            $this->addError($perRowField, 'Jumlah kursi per baris wajib diisi.');
+
+            return null;
+        }
+
+        return [
+            'rows' => $rowLabels,
+            'counts' => $seatCountsPerRow,
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $fieldMap
+     */
+    private function flashSeatValidationErrors(ValidationException $e, array $fieldMap, string $fallbackField, string $fallbackMessage): void
+    {
+        foreach ($e->errors() as $field => $messages) {
+            $targetField = $fieldMap[$field] ?? $fallbackField;
+            $this->addError($targetField, (string) ($messages[0] ?? $fallbackMessage));
+        }
+        $message = collect($e->errors())->flatten()->first() ?? $fallbackMessage;
+        session()->flash('error', $message);
+    }
+
+    public function toggleSeatDisabled(int $seatId, EventSeatMapService $seatMapService): void
+    {
+        $event = $this->getEventData();
+
+        if (! Schema::hasTable('event_seats')) {
+            return;
+        }
+
+        try {
+            $seat = $seatMapService->toggleSeatAvailability($event, $seatId);
+            $label = $seat->status === EventSeat::STATUS_DISABLED ? 'dinonaktifkan' : 'diaktifkan kembali';
+            session()->flash('message', "Kursi {$seat->seat_code} {$label}.");
+        } catch (ValidationException $e) {
+            session()->flash('error', collect($e->errors())->flatten()->first() ?? 'Kursi tidak dapat diubah.');
+        }
+    }
+
+    public function confirmClearSeatSection(string $section): void
+    {
+        $this->getEventData();
+        $this->deletingSeatSection = $section;
+
+        $this->dispatch(
+            'open-modal',
+            name: 'delete-seat-section-modal',
+            title: 'Hapus Zona Kursi?',
+            message: "Hapus seluruh kursi pada zona {$section}?"
+        );
+    }
+
+    public function clearSeatSection(?string $section = null): void
+    {
+        $event = $this->getEventData();
+        $targetSection = $section ?? $this->deletingSeatSection;
+        $this->deletingSeatSection = null;
+
+        if (! Schema::hasTable('event_seats') || ! filled($targetSection)) {
+            $this->dispatch('close-modal', name: 'delete-seat-section-modal');
+
+            return;
+        }
+
+        try {
+            $deleted = app(EventSeatMapService::class)->clearSectionSeats($event, (string) $targetSection);
+            session()->flash('message', "Berhasil menghapus {$deleted} kursi pada zona {$targetSection}.");
+        } catch (ValidationException $e) {
+            session()->flash('error', collect($e->errors())->flatten()->first() ?? 'Zona tidak dapat dihapus.');
+        }
+
+        $this->dispatch('close-modal', name: 'delete-seat-section-modal');
     }
 }

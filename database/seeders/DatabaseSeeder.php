@@ -16,8 +16,7 @@ class DatabaseSeeder extends Seeder
             AdminSeeder::class,
             SeoSeeder::class,
             BankIndonesia::class,
-
-
+            IndonesiaRegionSeeder::class,
         ]);
     }
 }

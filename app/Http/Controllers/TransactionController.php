@@ -9,6 +9,7 @@ use App\Models\EventRegistration;
 use App\Models\HargaCart;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Models\VoucherReservation;
 use App\Services\Payments\CheckoutPaymentOtpService;
 use App\Services\Payments\MidtransPaymentLinkService;
 use App\Services\Registrations\CheckoutRegistrationService;
@@ -169,12 +170,14 @@ class TransactionController extends Controller
                 }
 
                 if ($cart->hasActivePaymentLink()) {
+                    $previousInvoice = (string) $cart->invoice;
+
                     try {
-                        $paymentLinkService->expire($cart->invoice);
+                        $paymentLinkService->expire($previousInvoice);
                     } catch (Exception $exception) {
                         Log::warning('Gagal expire link pembayaran lama', [
                             'cart_uid' => $cart->uid,
-                            'invoice' => $cart->invoice,
+                            'invoice' => $previousInvoice,
                             'error' => $exception->getMessage(),
                         ]);
 
@@ -183,8 +186,20 @@ class TransactionController extends Controller
                         ]);
                     }
 
+                    $newInvoice = $reservationService->generateInvoice();
+                    $cart->invoice = $newInvoice;
                     $cart->link = null;
                     $cart->payment_link_expires_at = null;
+
+                    Transaction::where('invoice', $previousInvoice)->update([
+                        'invoice' => $newInvoice,
+                    ]);
+
+                    if (Schema::hasTable('voucher_reservations')) {
+                        VoucherReservation::where('cart_uid', $cart->uid)->update([
+                            'invoice' => $newInvoice,
+                        ]);
+                    }
                 }
 
                 if (HargaCart::where('uid', $cart->uid)->count() === 0) {
@@ -239,7 +254,29 @@ class TransactionController extends Controller
                     ]
                 );
 
+                if ((int) $pricing['gross_amount'] <= 0) {
+                    $settledFree = $reservationService->settleLockedCart($cart, $gateway->slug, null);
+                    $checkoutRegistrationService->syncStatus(
+                        $cart,
+                        $cart->status === Cart::STATUS_SUCCESS
+                            ? EventRegistration::STATUS_SUCCESS
+                            : EventRegistration::STATUS_PENDING
+                    );
+
+                    if ($event->payment_otp_enabled) {
+                        $checkoutPaymentOtpService->consumeVerifiedOtp($cart, Auth::user(), $event, $cart->ticket_recipient_email);
+                    }
+
+                    return [
+                        'free_settled' => $settledFree,
+                        'redirect_url' => $ownershipService->finishUrl($request, $cart),
+                        'expired' => false,
+                        'cart_uid' => $cart->uid,
+                    ];
+                }
+
                 return [
+                    'free_settled' => false,
                     'redirect_url' => null,
                     'expired' => false,
                     'cart_uid' => $cart->uid,
@@ -258,6 +295,17 @@ class TransactionController extends Controller
 
             if ($paymentContext['expired'] ?? false) {
                 return back()->withErrors(['msg' => $paymentContext['message']]);
+            }
+
+            if ($paymentContext['free_settled'] ?? false) {
+                $settledCart = Cart::where('uid', $paymentContext['cart_uid'])->first();
+                $settledUser = ($settledCart && filled($settledCart->user_uid))
+                    ? User::where('uid', $settledCart->user_uid)->first()
+                    : null;
+
+                if ($settledCart && ($settledUser || $settledCart->isGuest())) {
+                    dispatch(new sendEmailETransaksi($settledUser, $settledCart));
+                }
             }
 
             if ($paymentContext['redirect_url']) {
@@ -344,12 +392,16 @@ class TransactionController extends Controller
             return response()->json(['message' => 'Order not found'], 404);
         }
 
-        $expectedGrossAmount = (int) ($cart->gross_amount ?: $transaction->gross_amount ?: $transaction->amount);
-        if ($expectedGrossAmount !== $grossAmount) {
+        $expectedGrossAmount = $cart->gross_amount !== null
+            ? (int) $cart->gross_amount
+            : (int) ($transaction->gross_amount ?? $transaction->amount);
+        $rawGrossAmount = $payload['gross_amount'] ?? null;
+
+        if (! is_numeric($rawGrossAmount) || abs((float) $rawGrossAmount - $expectedGrossAmount) >= 0.01 || $expectedGrossAmount !== $grossAmount) {
             Log::warning('Midtrans gross amount mismatch', [
                 'order_id' => $orderId,
                 'expected' => $expectedGrossAmount,
-                'actual' => $grossAmount,
+                'actual' => $rawGrossAmount,
             ]);
 
             return response()->json(['message' => 'Gross amount mismatch'], 400);

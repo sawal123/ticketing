@@ -104,14 +104,11 @@
                                     placeholder="email@example.com" readonly />
                             </div>
 
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                                 <x-admin.input label="Nomor WhatsApp" wire:model="nomor" placeholder="08123456789"
                                     error="{{ $errors->first('nomor') }}" />
                                 <x-admin.input label="Tanggal Lahir" wire:model="birthday" type="date"
                                     error="{{ $errors->first('birthday') }}" />
-                            </div>
-
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div class="w-full">
                                     <label
                                         class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5 uppercase tracking-wider">
@@ -127,8 +124,262 @@
                                         <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                                     @enderror
                                 </div>
-                                <x-admin.input label="Kota/Provinsi" wire:model="kota" placeholder="Contoh: Jakarta"
-                                    error="{{ $errors->first('kota') }}" />
+                            </div>
+
+                            @php
+                                $nextStepKey = empty($province_code)
+                                    ? 'province'
+                                    : (empty($regency_code)
+                                        ? 'regency'
+                                        : (empty($district_code)
+                                            ? 'district'
+                                            : (empty($village_code) ? 'village' : null)));
+
+                                $regionFields = [
+                                    [
+                                        'step' => 1,
+                                        'key' => 'province',
+                                        'wireProp' => 'province_code',
+                                        'wireKey' => 'region-select-province',
+                                        'label' => 'Provinsi',
+                                        'helper' => 'Mulai di sini — pilih Provinsi untuk membuka Kabupaten/Kota.',
+                                        'placeholder' => 'Cari & Pilih Provinsi...',
+                                        'disabledPlaceholder' => 'Cari & Pilih Provinsi...',
+                                        'searchPlaceholder' => 'Ketik nama provinsi (mis. Sumatera Utara)...',
+                                        'disabled' => false,
+                                        'selectedCode' => $province_code,
+                                        'options' => $provinces->map(fn ($p) => ['code' => $p->code, 'name' => $p->name])->values()->all(),
+                                    ],
+                                    [
+                                        'step' => 2,
+                                        'key' => 'regency',
+                                        'wireProp' => 'regency_code',
+                                        'wireKey' => 'region-select-regency-' . ($province_code ?: 'none'),
+                                        'label' => 'Kabupaten / Kota',
+                                        'helper' => empty($province_code) ? 'Terkunci — pilih Provinsi terlebih dahulu.' : count($regencies) . ' kabupaten / kota tersedia.',
+                                        'placeholder' => 'Cari & Pilih Kabupaten / Kota...',
+                                        'disabledPlaceholder' => 'Menunggu Provinsi dipilih...',
+                                        'searchPlaceholder' => 'Ketik nama kabupaten / kota...',
+                                        'disabled' => empty($province_code),
+                                        'selectedCode' => $regency_code,
+                                        'options' => $regencies->map(fn ($r) => ['code' => $r->code, 'name' => $r->name])->values()->all(),
+                                    ],
+                                    [
+                                        'step' => 3,
+                                        'key' => 'district',
+                                        'wireProp' => 'district_code',
+                                        'wireKey' => 'region-select-district-' . ($regency_code ?: 'none'),
+                                        'label' => 'Kecamatan',
+                                        'helper' => empty($regency_code) ? 'Terkunci — pilih Kabupaten / Kota terlebih dahulu.' : count($districts) . ' kecamatan tersedia.',
+                                        'placeholder' => 'Cari & Pilih Kecamatan...',
+                                        'disabledPlaceholder' => 'Menunggu Kabupaten / Kota dipilih...',
+                                        'searchPlaceholder' => 'Ketik nama kecamatan...',
+                                        'disabled' => empty($regency_code),
+                                        'selectedCode' => $district_code,
+                                        'options' => $districts->map(fn ($d) => ['code' => $d->code, 'name' => $d->name])->values()->all(),
+                                    ],
+                                    [
+                                        'step' => 4,
+                                        'key' => 'village',
+                                        'wireProp' => 'village_code',
+                                        'wireKey' => 'region-select-village-' . ($district_code ?: 'none'),
+                                        'label' => 'Kelurahan / Desa',
+                                        'helper' => empty($district_code) ? 'Terkunci — pilih Kecamatan terlebih dahulu.' : count($villages) . ' kelurahan / desa tersedia.',
+                                        'placeholder' => 'Cari & Pilih Kelurahan / Desa...',
+                                        'disabledPlaceholder' => 'Menunggu Kecamatan dipilih...',
+                                        'searchPlaceholder' => 'Ketik nama kelurahan / desa...',
+                                        'disabled' => empty($district_code),
+                                        'selectedCode' => $village_code,
+                                        'options' => $villages->map(fn ($v) => ['code' => $v->code, 'name' => $v->name])->values()->all(),
+                                    ],
+                                ];
+                            @endphp
+
+                            <div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30 p-4 space-y-4">
+                                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-700">
+                                    <div>
+                                        <h3 class="text-sm font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                                            <svg class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"></path>
+                                                <circle cx="12" cy="10" r="3"></circle>
+                                            </svg>
+                                            <span>Wilayah Domisili</span>
+                                        </h3>
+                                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                            Isi berurutan mulai dari <strong class="text-indigo-600 dark:text-indigo-400">1. Provinsi</strong> hingga Kelurahan / Desa.
+                                        </p>
+                                    </div>
+                                    @if (filled($kota) && $kota !== '-')
+                                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-200 dark:border-indigo-700 text-[11px] font-medium text-indigo-700 dark:text-indigo-300 max-w-full">
+                                            <span class="shrink-0 text-indigo-500">Tersimpan:</span>
+                                            <span class="truncate font-semibold">{{ $kota }}</span>
+                                        </div>
+                                    @endif
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    @foreach ($regionFields as $field)
+                                        @php
+                                            $fieldOptions = $field['options'];
+                                            $selectedOption = collect($fieldOptions)->firstWhere('code', $field['selectedCode']);
+                                            $isNextStep = $nextStepKey === $field['key'];
+                                        @endphp
+                                        <div class="w-full"
+                                            wire:key="{{ $field['wireKey'] }}"
+                                            x-data="{
+                                                open: false,
+                                                search: '',
+                                                activeIndex: 0,
+                                                disabled: @js($field['disabled']),
+                                                selectedCode: @js($field['selectedCode']),
+                                                selectedName: @js($selectedOption['name'] ?? ''),
+                                                options: @js($fieldOptions),
+                                                get filteredOptions() {
+                                                    const q = this.search.trim().toLowerCase();
+                                                    if (!q) return this.options;
+                                                    return this.options.filter((item) => item.name.toLowerCase().includes(q));
+                                                },
+                                                toggle() {
+                                                    if (this.disabled) return;
+                                                    this.open ? this.close() : this.showList();
+                                                },
+                                                showList() {
+                                                    this.open = true;
+                                                    this.activeIndex = Math.max(0, this.filteredOptions.findIndex((item) => item.code === this.selectedCode));
+                                                    this.$nextTick(() => {
+                                                        this.$refs.searchInput?.focus();
+                                                    });
+                                                },
+                                                close() {
+                                                    this.open = false;
+                                                    this.search = '';
+                                                },
+                                                choose(item) {
+                                                    this.selectedCode = item ? item.code : null;
+                                                    this.selectedName = item ? item.name : '';
+                                                    this.close();
+                                                    this.$wire.set('{{ $field['wireProp'] }}', item ? item.code : null);
+                                                },
+                                                moveDown() {
+                                                    const list = this.filteredOptions;
+                                                    if (!list.length) return;
+                                                    this.activeIndex = (this.activeIndex + 1) % list.length;
+                                                },
+                                                moveUp() {
+                                                    const list = this.filteredOptions;
+                                                    if (!list.length) return;
+                                                    this.activeIndex = (this.activeIndex - 1 + list.length) % list.length;
+                                                },
+                                                chooseActive() {
+                                                    const list = this.filteredOptions;
+                                                    if (list[this.activeIndex]) {
+                                                        this.choose(list[this.activeIndex]);
+                                                    }
+                                                }
+                                            }"
+                                            x-on:click.outside="close()">
+                                            <label class="flex items-center gap-2 text-xs font-semibold mb-1.5 uppercase tracking-wider {{ $isNextStep ? 'text-indigo-700 dark:text-indigo-300' : 'text-slate-600 dark:text-slate-400' }}">
+                                                <span class="w-5 h-5 rounded-full inline-flex items-center justify-center text-[11px] font-bold {{ !empty($field['selectedCode']) ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300' : ($isNextStep ? 'bg-indigo-600 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400') }}">
+                                                    {{ $field['step'] }}
+                                                </span>
+                                                <span>{{ $field['label'] }}</span>
+                                                @if ($isNextStep)
+                                                    <span class="ml-auto px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300 normal-case tracking-normal">
+                                                        Pilih sekarang
+                                                    </span>
+                                                @endif
+                                            </label>
+                                            <div class="relative">
+                                                <button type="button"
+                                                    x-on:click="toggle()"
+                                                    x-bind:disabled="disabled"
+                                                    x-bind:aria-expanded="open ? 'true' : 'false'"
+                                                    aria-haspopup="listbox"
+                                                    class="w-full px-4 py-2.5 rounded-xl border text-sm flex items-center justify-between gap-2 text-left focus:outline-none focus:ring-2 focus:ring-indigo-500 transition {{ $errors->has($field['wireProp']) ? 'border-rose-500 ring-1 ring-rose-500 bg-white dark:bg-slate-700' : ($field['disabled'] ? 'border-slate-200 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 opacity-60 cursor-not-allowed' : ($isNextStep ? 'border-indigo-300 dark:border-indigo-600 bg-white dark:bg-slate-700 cursor-pointer shadow-sm' : 'border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 cursor-pointer')) }}">
+                                                    <span class="truncate"
+                                                        x-bind:class="selectedName ? 'text-slate-800 dark:text-slate-200 font-medium' : 'text-slate-400 dark:text-slate-400'"
+                                                        x-text="selectedName || (disabled ? @js($field['disabledPlaceholder']) : @js($field['placeholder']))">
+                                                        {{ $selectedOption['name'] ?? ($field['disabled'] ? $field['disabledPlaceholder'] : $field['placeholder']) }}
+                                                    </span>
+                                                    <svg class="w-4 h-4 shrink-0 transition-transform duration-150 {{ $isNextStep ? 'text-indigo-500' : 'text-slate-400' }}"
+                                                        x-bind:class="open ? 'rotate-180 text-indigo-500' : ''"
+                                                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                        <polyline points="6 9 12 15 18 9"></polyline>
+                                                    </svg>
+                                                </button>
+
+                                                <div x-show="open && !disabled"
+                                                    x-cloak
+                                                    x-on:keydown.escape.stop.prevent="close()"
+                                                    role="listbox"
+                                                    class="absolute left-0 right-0 mt-2 z-50 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 shadow-xl overflow-hidden">
+                                                    <div class="p-2 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                                                        <div class="relative flex items-center">
+                                                            <svg class="w-4 h-4 text-slate-400 absolute pointer-events-none" style="left: 0.75rem;"
+                                                                viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                <circle cx="11" cy="11" r="8"></circle>
+                                                                <path d="m21 21-4.3-4.3"></path>
+                                                            </svg>
+                                                            <input type="text"
+                                                                x-ref="searchInput"
+                                                                x-model="search"
+                                                                x-on:input="activeIndex = 0"
+                                                                x-on:keydown.arrow-down.prevent="moveDown()"
+                                                                x-on:keydown.arrow-up.prevent="moveUp()"
+                                                                x-on:keydown.enter.prevent="chooseActive()"
+                                                                placeholder="{{ $field['searchPlaceholder'] }}"
+                                                                style="padding-left: 2.25rem; padding-right: 2rem;"
+                                                                class="w-full py-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                                            <button type="button"
+                                                                x-show="search.length > 0"
+                                                                x-on:click="search = ''; activeIndex = 0; $nextTick(() => $refs.searchInput?.focus())"
+                                                                style="right: 0.5rem;"
+                                                                class="absolute p-1 rounded text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                                                                aria-label="Hapus pencarian">
+                                                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                    <path d="M18 6 6 18"></path>
+                                                                    <path d="m6 6 12 12"></path>
+                                                                </svg>
+                                                            </button>
+                                                        </div>
+                                                    </div>
+
+                                                    <div class="overflow-y-auto py-1" style="max-height: 15rem;">
+                                                        <template x-for="(item, idx) in filteredOptions" :key="item.code">
+                                                            <button type="button"
+                                                                role="option"
+                                                                x-bind:aria-selected="selectedCode === item.code ? 'true' : 'false'"
+                                                                x-on:click="choose(item)"
+                                                                x-on:mouseenter="activeIndex = idx"
+                                                                x-bind:class="{
+                                                                    'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 font-semibold': selectedCode === item.code,
+                                                                    'bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-white': selectedCode !== item.code && activeIndex === idx,
+                                                                    'text-slate-700 dark:text-slate-200': selectedCode !== item.code && activeIndex !== idx
+                                                                }"
+                                                                class="w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition cursor-pointer">
+                                                                <span class="truncate" x-text="item.name"></span>
+                                                                <svg x-show="selectedCode === item.code" class="w-4 h-4 shrink-0 text-indigo-600 dark:text-indigo-400"
+                                                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                    <polyline points="20 6 9 17 4 12"></polyline>
+                                                                </svg>
+                                                            </button>
+                                                        </template>
+
+                                                        <div x-show="filteredOptions.length === 0" class="py-6 px-3 text-center text-xs text-slate-400">
+                                                            Data tidak ditemukan.
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <p class="mt-1 text-[11px] {{ $isNextStep ? 'text-indigo-600 dark:text-indigo-400 font-medium' : 'text-slate-400 dark:text-slate-500' }}">
+                                                {{ $field['helper'] }}
+                                            </p>
+                                            @error($field['wireProp'])
+                                                <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
+                                            @enderror
+                                        </div>
+                                    @endforeach
+                                </div>
                             </div>
 
                             <div class="w-full">
@@ -144,12 +395,33 @@
                                 @enderror
                             </div>
 
-                            <div class="flex justify-end">
-                                <x-admin.button type="submit" variant="primary" wire:loading.attr="disabled">
-                                    <span wire:loading.remove>Simpan Perubahan</span>
-                                    <span wire:loading.flex class="items-center gap-2">
-                                        <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
-                                        Memproses...
+                            <div class="flex justify-end"
+                                x-data="{
+                                    saved: false,
+                                    savedTimer: null,
+                                    markSaved() {
+                                        this.saved = true;
+                                        clearTimeout(this.savedTimer);
+                                        this.savedTimer = setTimeout(() => { this.saved = false; }, 1000);
+                                    }
+                                }"
+                                x-on:profile-saved.window="markSaved()">
+                                <x-admin.button type="submit" variant="primary" wire:loading.attr="disabled" wire:target="updateProfile"
+                                    x-bind:style="saved ? 'background-color: #059669; border-color: #059669;' : ''">
+                                    <span wire:loading.remove wire:target="updateProfile" class="inline-flex items-center gap-1.5">
+                                        <span x-show="!saved">Simpan Perubahan</span>
+                                        <span x-show="saved" x-cloak class="inline-flex items-center gap-1.5">
+                                            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <polyline points="20 6 9 17 4 12"></polyline>
+                                            </svg>
+                                            <span>Tersimpan</span>
+                                        </span>
+                                    </span>
+                                    <span wire:loading.flex wire:target="updateProfile" class="items-center gap-2">
+                                        <svg class="w-4 h-4 animate-spin shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M21 12a9 9 0 1 1-6.219-8.56"></path>
+                                        </svg>
+                                        <span>Memproses...</span>
                                     </span>
                                 </x-admin.button>
                             </div>
@@ -254,26 +526,160 @@
     <x-admin.modal name="bank-modal" title="{{ $isEditBank ? 'Edit Rekening Bank' : 'Tambah Rekening Bank' }}"
         icon="credit-card">
         <form wire:submit.prevent="saveBank" class="space-y-4">
-            <div class="w-full">
+            @php
+                $bankOptions = $available_banks
+                    ->pluck('name')
+                    ->map(fn ($name) => trim((string) $name))
+                    ->filter()
+                    ->unique(fn ($name) => mb_strtoupper($name))
+                    ->values();
+
+                if ($bankOptions->isEmpty()) {
+                    $bankOptions = collect(['BCA', 'BNI', 'BRI', 'Mandiri', 'CIMB Niaga', 'Permata']);
+                }
+
+                if ($bank_name && ! $bankOptions->contains(fn ($name) => mb_strtoupper($name) === mb_strtoupper(trim((string) $bank_name)))) {
+                    $bankOptions = collect([trim((string) $bank_name)])->merge($bankOptions)->values();
+                }
+            @endphp
+
+            <div class="w-full"
+                wire:key="settings-bank-combobox"
+                x-data="{
+                    open: false,
+                    search: '',
+                    activeIndex: 0,
+                    selected: @entangle('bank_name'),
+                    banks: @js($bankOptions->values()->all()),
+                    get filteredBanks() {
+                        const q = this.search.trim().toLowerCase();
+                        if (!q) return this.banks;
+                        return this.banks.filter((b) => b.toLowerCase().includes(q));
+                    },
+                    toggle() {
+                        this.open ? this.close() : this.showList();
+                    },
+                    showList() {
+                        this.open = true;
+                        this.activeIndex = Math.max(0, this.filteredBanks.indexOf(this.selected));
+                        this.$nextTick(() => {
+                            this.$refs.bankSearchInput?.focus();
+                        });
+                    },
+                    close() {
+                        this.open = false;
+                        this.search = '';
+                    },
+                    selectBank(bank) {
+                        this.selected = bank;
+                        this.close();
+                    },
+                    moveDown() {
+                        const list = this.filteredBanks;
+                        if (!list.length) return;
+                        this.activeIndex = (this.activeIndex + 1) % list.length;
+                    },
+                    moveUp() {
+                        const list = this.filteredBanks;
+                        if (!list.length) return;
+                        this.activeIndex = (this.activeIndex - 1 + list.length) % list.length;
+                    },
+                    selectActive() {
+                        const list = this.filteredBanks;
+                        if (list[this.activeIndex]) {
+                            this.selectBank(list[this.activeIndex]);
+                        }
+                    }
+                }"
+                x-on:open-modal.window="if (($event.detail?.name || $event.detail?.[0]?.name) === 'bank-modal') { open = false; search = ''; activeIndex = 0; }"
+                x-on:click.outside="close()">
                 <label
                     class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5 uppercase tracking-wider">
                     Nama Bank
                 </label>
-                <select wire:model="bank_name"
-                    class="w-full px-4 py-2.5 rounded-xl border {{ $errors->has('bank_name') ? 'border-rose-500 ring-1 ring-rose-500' : 'border-slate-200 dark:border-slate-600' }} bg-slate-50 dark:bg-slate-700 text-slate-800 dark:text-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-all duration-200">
-                    <option value="">Pilih Bank</option>
-                    @foreach ($available_banks as $b)
-                        <option value="{{ $b->name }}">{{ $b->name }}</option>
-                    @endforeach
-                    @if ($available_banks->isEmpty())
-                        <option value="BCA">BCA</option>
-                        <option value="BNI">BNI</option>
-                        <option value="BRI">BRI</option>
-                        <option value="Mandiri">Mandiri</option>
-                        <option value="CIMB Niaga">CIMB Niaga</option>
-                        <option value="Permata">Permata</option>
-                    @endif
-                </select>
+
+                <div class="relative">
+                    <button type="button"
+                        x-on:click="toggle()"
+                        x-bind:aria-expanded="open ? 'true' : 'false'"
+                        aria-haspopup="listbox"
+                        class="w-full px-4 py-2.5 rounded-xl border {{ $errors->has('bank_name') ? 'border-rose-500 ring-1 ring-rose-500' : 'border-slate-200 dark:border-slate-600' }} bg-slate-50 dark:bg-slate-700 text-sm flex items-center justify-between gap-2 text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500 transition">
+                        <span class="truncate"
+                            x-bind:class="selected ? 'text-slate-800 dark:text-slate-200 font-medium' : 'text-slate-400 dark:text-slate-400'"
+                            x-text="selected || 'Pilih Bank'">
+                            {{ $bank_name ?: 'Pilih Bank' }}
+                        </span>
+                        <svg class="w-4 h-4 shrink-0 text-slate-400 transition-transform duration-150"
+                            x-bind:class="open ? 'rotate-180 text-indigo-500' : ''"
+                            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <polyline points="6 9 12 15 18 9"></polyline>
+                        </svg>
+                    </button>
+
+                    <div x-show="open"
+                        x-cloak
+                        x-on:keydown.escape.stop.prevent="close()"
+                        role="listbox"
+                        class="absolute left-0 right-0 mt-2 z-50 rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 shadow-xl overflow-hidden">
+                        <div class="p-2 border-b border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+                            <div class="relative flex items-center">
+                                <svg class="w-4 h-4 text-slate-400 absolute pointer-events-none" style="left: 0.75rem;"
+                                    viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="11" cy="11" r="8"></circle>
+                                    <path d="m21 21-4.3-4.3"></path>
+                                </svg>
+                                <input type="text"
+                                    x-ref="bankSearchInput"
+                                    x-model="search"
+                                    x-on:input="activeIndex = 0"
+                                    x-on:keydown.arrow-down.prevent="moveDown()"
+                                    x-on:keydown.arrow-up.prevent="moveUp()"
+                                    x-on:keydown.enter.prevent="selectActive()"
+                                    placeholder="Cari nama bank (mis. BCA, Mandiri, BRI)..."
+                                    style="padding-left: 2.25rem; padding-right: 2rem;"
+                                    class="w-full py-2 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-700 text-xs text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <button type="button"
+                                    x-show="search.length > 0"
+                                    x-on:click="search = ''; activeIndex = 0; $nextTick(() => $refs.bankSearchInput?.focus())"
+                                    style="right: 0.5rem;"
+                                    class="absolute p-1 rounded text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                                    aria-label="Hapus pencarian">
+                                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <path d="M18 6 6 18"></path>
+                                        <path d="m6 6 12 12"></path>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="overflow-y-auto py-1" style="max-height: 15rem;">
+                            <template x-for="(bank, idx) in filteredBanks" :key="bank">
+                                <button type="button"
+                                    role="option"
+                                    x-bind:aria-selected="selected === bank ? 'true' : 'false'"
+                                    x-on:click="selectBank(bank)"
+                                    x-on:mouseenter="activeIndex = idx"
+                                    x-bind:class="{
+                                        'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 font-semibold': selected === bank,
+                                        'bg-slate-100 dark:bg-slate-700 text-slate-900 dark:text-white': selected !== bank && activeIndex === idx,
+                                        'text-slate-700 dark:text-slate-200': selected !== bank && activeIndex !== idx
+                                    }"
+                                    class="w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 transition cursor-pointer">
+                                    <span class="truncate" x-text="bank"></span>
+                                    <svg x-show="selected === bank" class="w-4 h-4 shrink-0 text-indigo-600 dark:text-indigo-400"
+                                        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <polyline points="20 6 9 17 4 12"></polyline>
+                                    </svg>
+                                </button>
+                            </template>
+
+                            <div x-show="filteredBanks.length === 0" class="py-6 px-3 text-center text-xs text-slate-400">
+                                Bank tidak ditemukan.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
                 @error('bank_name')
                     <p class="mt-1 text-xs text-rose-500">{{ $message }}</p>
                 @enderror

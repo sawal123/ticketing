@@ -11,6 +11,7 @@ use App\Services\Tickets\GateTokenService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
@@ -37,8 +38,9 @@ class BarcodeController extends Controller
         ]);
 
         $rateLimitKey = 'barcode-login:'.sha1(Str::lower(trim((string) $credentials['email'])).'|'.$request->ip());
+        $ipRateLimitKey = 'barcode-login-ip:'.sha1((string) $request->ip());
 
-        if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
+        if (RateLimiter::tooManyAttempts($rateLimitKey, 5) || RateLimiter::tooManyAttempts($ipRateLimitKey, 20)) {
             return back()
                 ->withInput($request->only('email'))
                 ->with('error', 'Terlalu banyak percobaan login. Silakan coba lagi beberapa saat.');
@@ -46,12 +48,14 @@ class BarcodeController extends Controller
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             RateLimiter::clear($rateLimitKey);
+            RateLimiter::clear($ipRateLimitKey);
             $request->session()->regenerate();
 
             return redirect()->route('barcode.generate', ['data' => $data]);
         }
 
         RateLimiter::hit($rateLimitKey, 60);
+        RateLimiter::hit($ipRateLimitKey, 60);
 
         return back()
             ->withInput($request->only('email'))
@@ -120,6 +124,7 @@ class BarcodeController extends Controller
             'event' => $event,
             'hargaC' => $hargaC,
             'userBarcode' => $user,
+            'seatCodes' => Schema::hasTable('event_seats') ? $cart->seats()->pluck('seat_code')->all() : [],
         ])->header('Cache-Control', 'private, no-store, max-age=0');
     }
 
@@ -157,6 +162,7 @@ class BarcodeController extends Controller
             'event' => $cart->event,
             'hargaC' => $cart->hargaCarts,
             'userBarcode' => $cart->cashBuyer,
+            'seatCodes' => Schema::hasTable('event_seats') ? $cart->seats()->pluck('seat_code')->all() : [],
         ])->header('Cache-Control', 'private, no-store, max-age=0');
     }
 
@@ -201,6 +207,7 @@ class BarcodeController extends Controller
             'event' => $cart->event,
             'hargaC' => $cart->hargaCarts,
             'userBarcode' => $userBarcode,
+            'seatCodes' => Schema::hasTable('event_seats') ? $cart->seats()->pluck('seat_code')->all() : [],
         ])->header('Cache-Control', 'private, no-store, max-age=0');
     }
 
@@ -221,9 +228,10 @@ class BarcodeController extends Controller
         }
 
         if ($cart->payment_type === 'cash') {
-            return Cash::where('uid', $cart->uid)
-                ->where('email', $user->email)
-                ->exists();
+            return $user->hasVerifiedEmail()
+                && Cash::where('uid', $cart->uid)
+                    ->where('email', $user->email)
+                    ->exists();
         }
 
         return $user->uid === $cart->user_uid;

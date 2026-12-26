@@ -10,8 +10,10 @@ use App\Models\EventRegistrationField;
 use App\Models\HargaCart;
 use App\Models\PaymentGateway;
 use App\Models\Voucher;
+use App\Services\Events\EventCalendarService;
 use App\Services\Partners\PartnerReferralService;
 use App\Services\Tickets\CartOwnershipService;
+use App\Services\Tickets\EventSeatMapService;
 use App\Services\Tickets\GateTokenService;
 use App\Services\Tickets\TicketPricingService;
 use App\Services\Tickets\TicketReservationService;
@@ -101,6 +103,8 @@ class BuyTicketController extends Controller
                 'isPending' => $isPending,
                 'guestTicketAccessUrl' => $this->buildGuestTicketAccessUrl($cart, $event),
                 'checkoutUrl' => $ownershipService->detailUrl($cart),
+                'googleCalendarUrl' => app(EventCalendarService::class)->googleCalendarUrl($event),
+                'seatCodes' => Schema::hasTable('event_seats') ? $cart->seats()->pluck('seat_code')->all() : [],
             ])
             ->header('Referrer-Policy', 'no-referrer')
             ->header('Cache-Control', 'no-store, private');
@@ -223,6 +227,7 @@ class BuyTicketController extends Controller
             'registrationFields' => $registrationFields,
             'memberFields' => $memberFields,
             'registration' => $registration,
+            'seatCodes' => Schema::hasTable('event_seats') ? $cart->seats()->pluck('seat_code')->all() : [],
         ]);
     }
 
@@ -295,14 +300,28 @@ class BuyTicketController extends Controller
             'event_uid' => 'required|exists:events,uid',
         ]);
 
-        $items = $this->parseCheckoutItems($request);
+        $event = Event::where('uid', $eventUid)->firstOrFail();
+
+        $seatMapService = app(EventSeatMapService::class);
+        $seatIds = [];
+        $manualItems = $this->parseCheckoutItems($request);
+
+        if ($seatMapService->isEnabledForEvent($event)) {
+            $seatIds = array_values(array_filter(array_map('intval', (array) $request->input('seat_ids', []))));
+            try {
+                $items = $seatMapService->mergeHybridCheckoutItems($event, $seatIds, $manualItems);
+            } catch (ValidationException $exception) {
+                return redirect()->back()->with('error', collect($exception->errors())->flatten()->first());
+            }
+        } else {
+            $items = $manualItems;
+        }
+
         $totalRequestedQty = collect($items)->sum('quantity');
 
         if ($totalRequestedQty <= 0) {
             return redirect()->back()->with('error', 'Harap pilih minimal 1 tiket!');
         }
-
-        $event = Event::where('uid', $eventUid)->firstOrFail();
 
         if ($event->registration_mode !== Event::REGISTRATION_MODE_TICKETING && $totalRequestedQty !== 1) {
             return redirect()->back()->with('error', 'Pendaftaran individual atau tim hanya dapat checkout satu tiket.');
@@ -313,7 +332,8 @@ class BuyTicketController extends Controller
                 $reservation = $reservationService->reserveForUserEvent(
                     $event,
                     Auth::user()->uid,
-                    $items
+                    $items,
+                    $seatIds
                 );
             } else {
                 $guestSessionKeyHash = $ownershipService->guestSessionKeyHash($request);
@@ -323,7 +343,8 @@ class BuyTicketController extends Controller
                     $event,
                     $guestSessionKeyHash,
                     $issuedToken['hash'],
-                    $items
+                    $items,
+                    $seatIds
                 );
 
                 if ($reservation['created']) {

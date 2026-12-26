@@ -10,16 +10,23 @@ use SimpleSoftwareIO\QrCode\Facades\QrCode;
 
 class QrSection extends Component
 {
+    public string $search = '';
+
     public function render()
     {
         $user = auth()->user();
         $ownerId = ($user->role === 'staff') ? $user->parent_uid : $user->uid;
 
-        $events = Event::where('user_uid', $ownerId)
+        $eventsQuery = Event::where('user_uid', $ownerId)
             ->where('konfirmasi', '1')
-            ->latest()
-            ->take(6)
-            ->get();
+            ->latest();
+
+        $search = trim($this->search);
+        if ($search !== '') {
+            $eventsQuery->where('event', 'like', '%'.$search.'%');
+        }
+
+        $events = $eventsQuery->get();
 
         $eventUids = $events->pluck('uid')->all();
 
@@ -32,10 +39,12 @@ class QrSection extends Component
             ];
         });
 
-        $scansPerEvent = QrScan::selectRaw('event_uid, COUNT(*) as total')
-            ->whereIn('event_uid', $eventUids)
-            ->groupBy('event_uid')
-            ->pluck('total', 'event_uid');
+        $scansPerEvent = $eventUids === []
+            ? collect()
+            : QrScan::selectRaw('event_uid, COUNT(*) as total')
+                ->whereIn('event_uid', $eventUids)
+                ->groupBy('event_uid')
+                ->pluck('total', 'event_uid');
 
         $labels = [];
         $scans = [];
@@ -44,9 +53,11 @@ class QrSection extends Component
             $day = Carbon::now()->subDays($i);
 
             $labels[] = $day->translatedFormat('d M');
-            $scans[] = QrScan::whereIn('event_uid', $eventUids)
-                ->whereDate('created_at', $day)
-                ->count();
+            $scans[] = $eventUids === []
+                ? 0
+                : QrScan::whereIn('event_uid', $eventUids)
+                    ->whereDate('created_at', $day)
+                    ->count();
         }
 
         return view('livewire.dashboard.qr-section', [
@@ -54,10 +65,11 @@ class QrSection extends Component
             'qrCodes' => $qrCodes,
             'scansPerEvent' => $scansPerEvent,
             'totalScans' => $scansPerEvent->sum(),
+            'recentScansTotal' => array_sum($scans),
             'chart' => [
                 'labels' => $labels,
                 'scans' => $scans,
             ],
-        ]);
+        ])->layout('layouts.unified');
     }
 }

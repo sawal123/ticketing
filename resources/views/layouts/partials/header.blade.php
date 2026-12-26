@@ -17,6 +17,13 @@
         </div>
 
         <div class="flex items-center gap-2 flex-shrink-0">
+            @if (auth()->check() && auth()->user()->role === 'penyewa')
+                <x-admin.button type="button" variant="primary" size="md" icon="plus-circle"
+                    onclick="window.openOtsEventModal ? window.openOtsEventModal() : window.dispatchEvent(new CustomEvent('open-modal', { detail: { name: 'ots-select-event-modal' } }))"
+                    class="whitespace-nowrap py-3">
+                    Jual Tiket OTS
+                </x-admin.button>
+            @endif
             <!-- <button class="relative p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-all duration-200" aria-label="Notifikasi">
                 <i data-lucide="bell" class="w-5 h-5"></i>
                 <span class="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-white dark:ring-slate-800"></span>

@@ -11,15 +11,6 @@
                     Tur Dashboard
                 </x-admin.button>
             @endif
-            <x-admin.button
-                variant="primary"
-                size="lg"
-                icon="plus-circle"
-                x-on:click="$dispatch('open-modal', { name: 'sell-modal' })"
-                wire:click="openSellModal"
-            >
-                Jual Tiket
-            </x-admin.button>
         </div>
     </div>
 
@@ -318,10 +309,6 @@
                 <canvas x-ref="mainChart"></canvas>
             </div>
         </x-admin.card>
-    </div>
-
-    <div wire:key="dashboard-qr-section">
-        <livewire:dashboard.qr-section />
     </div>
 
     @if (auth()->user()?->role === 'penyewa')

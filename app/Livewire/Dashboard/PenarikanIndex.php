@@ -6,6 +6,8 @@ use App\Models\Bank;
 use App\Models\Penarikan;
 use App\Models\PlatformLegalProfile;
 use App\Models\User;
+use App\Services\Reports\FinancialReportService;
+use App\Services\Reports\SpreadsheetExportService;
 use App\Services\Withdrawals\WithdrawalBalanceService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -385,5 +387,31 @@ class PenarikanIndex extends Component
             'bank_account_name' => $penarikan->bank_account_name,
             'bank_account_number' => $penarikan->bank_account_number,
         ];
+    }
+
+    public function exportFinancialXlsx()
+    {
+        abort_unless($this->canManageWithdrawals(), 403);
+
+        $sheets = app(FinancialReportService::class)->organizerFinancialSheets($this->ownerUid());
+        $fileName = 'rekap-keuangan-eo-'.now()->format('YmdHis').'.xlsx';
+
+        return app(SpreadsheetExportService::class)->downloadXlsx($fileName, $sheets);
+    }
+
+    public function exportFinancialCsv()
+    {
+        abort_unless($this->canManageWithdrawals(), 403);
+
+        $sheets = app(FinancialReportService::class)->organizerFinancialSheets($this->ownerUid());
+        $eventSheet = $sheets[1];
+        $fileName = 'rekap-keuangan-eo-'.now()->format('YmdHis').'.csv';
+
+        return app(SpreadsheetExportService::class)->streamCsv(
+            $fileName,
+            $eventSheet['headers'],
+            $eventSheet['rows'],
+            $eventSheet['footer'] ?? []
+        );
     }
 }

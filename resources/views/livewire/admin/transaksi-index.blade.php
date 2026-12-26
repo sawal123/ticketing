@@ -4,9 +4,19 @@
             <h2 class="text-2xl font-bold text-slate-800 dark:text-white">Daftar Transaksi</h2>
             <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Kelola dan pantau semua transaksi tiket masuk.</p>
         </div>
-        <x-admin.button wire:click="resetFilters" variant="ghost" icon="rotate-ccw">
-            Reset Filter
-        </x-admin.button>
+        <div class="flex flex-wrap items-center gap-2">
+            <x-admin.button wire:click="exportXlsx" wire:loading.attr="disabled" variant="secondary" icon="file-spreadsheet">
+                <span wire:loading.remove wire:target="exportXlsx">Rekap &amp; Excel (.xlsx)</span>
+                <span wire:loading wire:target="exportXlsx">Memproses...</span>
+            </x-admin.button>
+            <x-admin.button wire:click="exportCsv" wire:loading.attr="disabled" variant="secondary" icon="download">
+                <span wire:loading.remove wire:target="exportCsv">Export CSV</span>
+                <span wire:loading wire:target="exportCsv">Memproses...</span>
+            </x-admin.button>
+            <x-admin.button wire:click="resetFilters" variant="ghost" icon="rotate-ccw">
+                Reset Filter
+            </x-admin.button>
+        </div>
     </div>
 
     <!-- Filters Section -->

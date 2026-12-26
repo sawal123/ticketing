@@ -4,15 +4,22 @@ namespace Tests\Feature;
 
 use App\Livewire\Auth\Login;
 use App\Mail\ProfileEmailChangeOtpMail;
+use App\Models\Cart;
+use App\Models\Category;
+use App\Models\Event;
 use App\Models\ProfileEmailChangeOtp;
 use App\Models\User;
+use App\Services\Tickets\CartOwnershipService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Session;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
+use Laravel\Socialite\Facades\Socialite;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -414,6 +421,166 @@ class AuthProfileHardeningTest extends TestCase
 
         $this->assertDatabaseCount('profile_email_change_otps', 0);
         Mail::assertNothingSent();
+    }
+
+    public function test_web_google_oauth_rejects_unverified_email_and_account_mismatch_and_regenerates_session(): void
+    {
+        $existingBound = $this->user([
+            'email' => 'bound@example.test',
+            'google_id' => 'google-bound-original',
+        ]);
+
+        // Unverified email from Google must be rejected
+        Socialite::shouldReceive('driver')->once()->with('google')->andReturnSelf();
+        Socialite::shouldReceive('user')->once()->andReturn((object) [
+            'id' => 'google-unverified-1',
+            'name' => 'Unverified',
+            'email' => 'bound@example.test',
+            'avatar' => '',
+            'user' => ['email_verified' => false],
+        ]);
+
+        $this->get('/auth/google/callback')
+            ->assertRedirect('login');
+        $this->assertGuest();
+        $this->assertSame('google-bound-original', $existingBound->fresh()->google_id);
+
+        // Verified email with a mismatched google_id must not overwrite existing google_id
+        Socialite::shouldReceive('driver')->once()->with('google')->andReturnSelf();
+        Socialite::shouldReceive('user')->once()->andReturn((object) [
+            'id' => 'google-attacker-id',
+            'name' => 'Attacker',
+            'email' => 'bound@example.test',
+            'avatar' => '',
+            'user' => ['email_verified' => true],
+        ]);
+
+        $this->get('/auth/google/callback')
+            ->assertRedirect('login');
+        $this->assertGuest();
+        $this->assertSame('google-bound-original', $existingBound->fresh()->google_id);
+
+        // Backslash protocol-relative redirect must be ignored
+        Socialite::shouldReceive('driver')->once()->with('google')->andReturnSelf();
+        Socialite::shouldReceive('redirect')->once()->andReturn(redirect('https://accounts.google.com/o/oauth2/auth'));
+        $this->get('/auth/google?redirect=/\evil.test')
+            ->assertRedirect();
+        $this->assertNull(session('url.intended'));
+
+        // Valid OAuth login regenerates session ID
+        $linkable = $this->user([
+            'email' => 'linkable@example.test',
+            'google_id' => null,
+            'email_verified_at' => null,
+        ]);
+
+        Socialite::shouldReceive('driver')->once()->with('google')->andReturnSelf();
+        Socialite::shouldReceive('user')->once()->andReturn((object) [
+            'id' => 'google-linkable-id',
+            'name' => 'Linkable',
+            'email' => 'linkable@example.test',
+            'avatar' => '',
+            'user' => ['email_verified' => true],
+        ]);
+
+        $this->startSession();
+        $oldSessionId = Session::getId();
+
+        $this->get('/auth/google/callback')
+            ->assertRedirect('/');
+
+        $this->assertAuthenticatedAs($linkable->fresh());
+        $this->assertNotSame($oldSessionId, Session::getId());
+        $this->assertSame('google-linkable-id', $linkable->fresh()->google_id);
+        $this->assertNotNull($linkable->fresh()->email_verified_at);
+    }
+
+    public function test_login_ip_rate_limit_blocks_password_spraying_across_emails(): void
+    {
+        $validUser = $this->user([
+            'email' => 'valid-target@example.test',
+            'role' => 'penyewa',
+            'password' => Hash::make('Secret123'),
+        ]);
+
+        for ($i = 0; $i < 20; $i++) {
+            Livewire::test(Login::class)
+                ->set('email', "spray{$i}@example.test")
+                ->set('password', 'wrong-password')
+                ->call('login');
+        }
+
+        Livewire::test(Login::class)
+            ->set('email', $validUser->email)
+            ->set('password', 'Secret123')
+            ->call('login')
+            ->assertNoRedirect();
+
+        $this->assertGuest();
+
+        for ($i = 0; $i < 20; $i++) {
+            $this->postJson('/api/login', [
+                'email' => "api-spray{$i}@example.test",
+                'password' => 'wrong-password',
+            ])->assertUnauthorized();
+        }
+
+        $this->postJson('/api/login', [
+            'email' => $validUser->email,
+            'password' => 'Secret123',
+        ])->assertStatus(429);
+    }
+
+    public function test_unverified_logged_in_user_cannot_claim_guest_cart_by_email(): void
+    {
+        $unverified = $this->user([
+            'email' => 'victim@example.test',
+            'email_verified_at' => null,
+        ]);
+        $organizer = $this->user(['role' => 'penyewa']);
+        $category = Category::first() ?? Category::forceCreate([
+            'name' => 'Musik',
+            'slug' => 'musik',
+        ]);
+        $event = Event::forceCreate([
+            'category_id' => $category->id,
+            'uid' => (string) Str::uuid(),
+            'user_uid' => $organizer->uid,
+            'event' => 'Guest Cart Auth Check',
+            'alamat' => 'Jakarta',
+            'slug' => 'guest-cart-auth-check',
+            'tanggal' => '2026-12-25',
+            'cover' => 'cover.jpg',
+            'deskripsi' => 'Deskripsi',
+            'map' => 'https://maps.google.com',
+            'fee' => 0,
+            'status' => 'active',
+            'konfirmasi' => '1',
+        ]);
+        $guestCart = Cart::create([
+            'uid' => (string) Str::uuid(),
+            'is_guest' => true,
+            'event_uid' => $event->uid,
+            'invoice' => 'INV-VERIFY-001',
+            'ticket_holder_name' => 'Victim',
+            'ticket_recipient_email' => 'victim@example.test',
+            'status' => Cart::STATUS_PENDING,
+        ]);
+
+        $ownershipService = app(CartOwnershipService::class);
+        $request = Request::create('/checkout/'.$guestCart->uid, 'GET');
+        $request->setLaravelSession(app('session.store'));
+
+        $this->actingAs($unverified);
+        $this->assertFalse($ownershipService->requestOwnsCart($request, $guestCart));
+        $this->get(route('checkout.guest.show', ['uid' => $guestCart->uid]))
+            ->assertRedirect('/');
+
+        $unverified->forceFill(['email_verified_at' => now()])->save();
+        $this->actingAs($unverified->fresh());
+        $this->assertTrue($ownershipService->requestOwnsCart($request, $guestCart));
+        $this->get(route('checkout.guest.show', ['uid' => $guestCart->uid]))
+            ->assertOk();
     }
 
     private function user(array $overrides = []): User

@@ -27,8 +27,9 @@ class Login extends Component
         $this->validate();
 
         $rateLimitKey = $this->rateLimitKey();
+        $ipRateLimitKey = $this->ipRateLimitKey();
 
-        if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
+        if (RateLimiter::tooManyAttempts($rateLimitKey, 5) || RateLimiter::tooManyAttempts($ipRateLimitKey, 20)) {
             session()->flash('error', self::RATE_LIMIT_MESSAGE);
 
             return;
@@ -36,6 +37,7 @@ class Login extends Component
 
         if (Auth::attempt(['email' => $this->email, 'password' => $this->password], $this->remember)) {
             RateLimiter::clear($rateLimitKey);
+            RateLimiter::clear($ipRateLimitKey);
             $role = strtolower((string) Auth::user()->role);
 
             session()->regenerate();
@@ -52,12 +54,18 @@ class Login extends Component
         }
 
         RateLimiter::hit($rateLimitKey, 60);
+        RateLimiter::hit($ipRateLimitKey, 60);
         session()->flash('error', 'Email atau password yang Anda masukkan salah.');
     }
 
     private function rateLimitKey(): string
     {
         return 'web-login:'.sha1(Str::lower(trim((string) $this->email)).'|'.request()->ip());
+    }
+
+    private function ipRateLimitKey(): string
+    {
+        return 'web-login-ip:'.sha1((string) request()->ip());
     }
 
     public function render()

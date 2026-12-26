@@ -33,7 +33,10 @@ class GoogleController extends Controller
             $request->session()->forget('google_oauth_app');
 
             $redirect = $request->query('redirect');
-            if (is_string($redirect) && str_starts_with($redirect, '/') && ! str_starts_with($redirect, '//')) {
+            if (is_string($redirect)
+                && str_starts_with($redirect, '/')
+                && ! str_starts_with($redirect, '//')
+                && ! str_contains($redirect, '\\')) {
                 $request->session()->put('url.intended', url($redirect));
             }
         }
@@ -50,57 +53,92 @@ class GoogleController extends Controller
             return $this->handleScanGoogleCallback($request);
         }
 
+        if ($request->filled('error')) {
+            return redirect('login')->with('error', 'Login Google dibatalkan atau gagal diproses.');
+        }
+
         try {
-            $user = Socialite::driver('google')->user();
-            $finduser = User::where('google_id', $user->id)->first();
+            $googleUser = Socialite::driver('google')->user();
+        } catch (InvalidStateException $e) {
+            Log::warning('Google Login state mismatch: '.$e->getMessage());
 
-            if ($finduser) {
-                $finduser->update([
-                    // 'google_token' => $user->token,
-                    // 'google_refresh_token' => $user->refreshToken,
-                ]);
-
-                Auth::login($finduser);
-
-                return redirect()->intended('/');
-            } else {
-                // Check if user with same email exists
-                $existingUser = User::where('email', $user->email)->first();
-
-                if ($existingUser) {
-                    $existingUser->update([
-                        'google_id' => $user->id,
-                        // 'google_token' => $user->token,
-                        // 'google_refresh_token' => $user->refreshToken,
-                    ]);
-                    Auth::login($existingUser);
-                } else {
-                    $newUser = User::create([
-                        'uid' => (string) Str::uuid(),
-                        'name' => $user->name,
-                        'email' => $user->email,
-                        'google_id' => $user->id,
-                        // 'google_token' => $user->token,
-                        // 'google_refresh_token' => $user->refreshToken,
-                        'password' => Hash::make(Str::random(16)),
-                        'role' => User::USER_ROLE,
-                        'birthday' => now()->format('Y-m-d'),
-                        'gender' => 'pria',
-                        'nomor' => '',
-                        'alamat' => '',     // Menghindari error NOT NULL
-                        'kota' => '',       // Menghindari error NOT NULL
-                        'gambar' => $user->avatar,
-                    ]);
-
-                    Auth::login($newUser);
-                }
-
-                return redirect()->intended('/');
-            }
+            return redirect('login')->with('error', 'Sesi login Google kedaluwarsa. Silakan coba lagi.');
         } catch (Exception $e) {
             Log::error('Google Login Error: '.$e->getMessage());
 
-            return redirect('login')->with('error', 'Gagal login: '.$e->getMessage());
+            return redirect('login')->with('error', 'Gagal login menggunakan Google. Silakan coba lagi.');
+        }
+
+        try {
+            $googleId = trim((string) ($googleUser->id ?? (method_exists($googleUser, 'getId') ? $googleUser->getId() : '')));
+            $email = Str::lower(trim((string) ($googleUser->email ?? (method_exists($googleUser, 'getEmail') ? $googleUser->getEmail() : ''))));
+            $name = trim((string) ($googleUser->name ?? (method_exists($googleUser, 'getName') ? $googleUser->getName() : '')));
+            $avatar = (string) ($googleUser->avatar ?? (method_exists($googleUser, 'getAvatar') ? $googleUser->getAvatar() : ''));
+            $emailVerified = $this->hasVerifiedGoogleEmail($googleUser);
+
+            if ($googleId === '') {
+                return redirect('login')->with('error', 'Identitas akun Google tidak valid.');
+            }
+
+            $finduser = User::where('google_id', $googleId)->first();
+
+            if ($finduser) {
+                if (! $finduser->email_verified_at && $emailVerified) {
+                    $finduser->forceFill(['email_verified_at' => now()])->save();
+                }
+
+                Auth::login($finduser);
+                $request->session()->regenerate();
+
+                return redirect()->intended('/');
+            }
+
+            if ($email === '' || ! $emailVerified) {
+                return redirect('login')->with('error', 'Email akun Google belum terverifikasi.');
+            }
+
+            $existingUser = User::where('email', $email)->first();
+
+            if ($existingUser) {
+                if (filled($existingUser->google_id) && $existingUser->google_id !== $googleId) {
+                    return redirect('login')->with('error', 'Email ini sudah terhubung ke akun Google lain.');
+                }
+
+                $existingUser->forceFill(array_filter([
+                    'google_id' => $googleId,
+                    'email_verified_at' => $existingUser->email_verified_at ?: now(),
+                ]))->save();
+
+                Auth::login($existingUser);
+                $request->session()->regenerate();
+
+                return redirect()->intended('/');
+            }
+
+            $newUser = User::create([
+                'uid' => (string) Str::uuid(),
+                'name' => $name !== '' ? $name : 'Pengguna Google',
+                'email' => $email,
+                'google_id' => $googleId,
+                'password' => Hash::make(Str::random(32)),
+                'role' => User::USER_ROLE,
+                'birthday' => now()->format('Y-m-d'),
+                'gender' => 'pria',
+                'nomor' => '',
+                'alamat' => '',
+                'kota' => '',
+                'gambar' => $avatar,
+            ]);
+            $newUser->forceFill(['email_verified_at' => now()])->save();
+
+            Auth::login($newUser);
+            $request->session()->regenerate();
+
+            return redirect()->intended('/');
+        } catch (Exception $e) {
+            Log::error('Google Login Error: '.$e->getMessage());
+
+            return redirect('login')->with('error', 'Gagal login menggunakan Google. Silakan coba lagi.');
         }
     }
 
@@ -126,10 +164,7 @@ class GoogleController extends Controller
 
         $googleId = (string) $googleUser->getId();
         $email = Str::lower(trim((string) $googleUser->getEmail()));
-        $rawGoogleUser = property_exists($googleUser, 'user') && is_array($googleUser->user)
-            ? $googleUser->user
-            : [];
-        $emailVerified = ! array_key_exists('email_verified', $rawGoogleUser) || $rawGoogleUser['email_verified'] === true;
+        $emailVerified = $this->hasVerifiedGoogleEmail($googleUser);
 
         $user = $googleId !== '' ? User::where('google_id', $googleId)->first() : null;
 
@@ -162,7 +197,10 @@ class GoogleController extends Controller
         }
 
         if (blank($user->google_id) && $googleId !== '') {
-            $user->update(['google_id' => $googleId]);
+            $user->forceFill(array_filter([
+                'google_id' => $googleId,
+                'email_verified_at' => $user->email_verified_at ?: ($emailVerified ? now() : null),
+            ]))->save();
         }
 
         $plainCode = Str::random(64);
@@ -177,6 +215,23 @@ class GoogleController extends Controller
         return redirect()->away(
             $this->scannerOrigin().'/auth/callback?'.http_build_query(['code' => $plainCode])
         );
+    }
+
+    private function hasVerifiedGoogleEmail(object $googleUser): bool
+    {
+        $rawGoogleUser = property_exists($googleUser, 'user') && is_array($googleUser->user)
+            ? $googleUser->user
+            : [];
+
+        if (array_key_exists('email_verified', $rawGoogleUser)) {
+            return $rawGoogleUser['email_verified'] === true;
+        }
+
+        if (array_key_exists('verified_email', $rawGoogleUser)) {
+            return $rawGoogleUser['verified_email'] === true;
+        }
+
+        return true;
     }
 
     private function scannerErrorRedirect(string $errorCode): RedirectResponse

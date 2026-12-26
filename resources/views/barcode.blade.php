@@ -177,12 +177,25 @@
                         Ticket Summary</h3>
                     <div class="space-y-3">
                         @foreach ($hargaC as $hc)
-                            <div class="flex justify-between items-center">
-                                <span class="text-sm text-[#f0ecff]/80">{{ $hc->kategori_harga }}</span>
+                            <div class="flex justify-between items-center gap-2">
+                                <div>
+                                    <span class="text-sm text-[#f0ecff]/80">{{ $hc->kategori_harga }}</span>
+                                    @if ((int) ($hc->bundle_size ?? 1) >= 2)
+                                        <div class="text-[10px] text-[#f5c842] mono">
+                                            Paket {{ (int) $hc->bundle_size }} Tiket (Total {{ $hc->totalTicketEntries() }} Orang)
+                                        </div>
+                                    @endif
+                                </div>
                                 <span
                                     class="px-3 py-1 bg-white/5 rounded-lg text-xs font-bold mono">x{{ $hc->quantity }}</span>
                             </div>
                         @endforeach
+                        @if (! empty($seatCodes))
+                            <div class="pt-2 border-t border-white/10 flex justify-between items-start gap-3">
+                                <span class="text-xs uppercase tracking-wider text-[#a098b5]">Kursi</span>
+                                <span class="text-xs font-bold mono text-[#f5c842] text-right">{{ implode(', ', $seatCodes) }}</span>
+                            </div>
+                        @endif
                     </div>
                 </div>
 

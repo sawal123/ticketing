@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Http\Controllers\TransactionController;
 use App\Http\Middleware\GlobalDataMiddleware;
 use App\Http\Middleware\LogActivityMiddleware;
+use App\Jobs\sendEmailETransaksi;
 use App\Mail\CheckoutPaymentOtpMail;
 use App\Mail\MidtransPaymentNotification;
 use App\Models\Cart;
@@ -20,6 +21,8 @@ use App\Models\Voucher;
 use App\Services\Tickets\CartOwnershipService;
 use App\Services\Tickets\GateTokenService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -28,6 +31,7 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\Str;
+use Mockery;
 use Tests\TestCase;
 
 class GuestCheckoutFlowTest extends TestCase
@@ -882,7 +886,9 @@ class GuestCheckoutFlowTest extends TestCase
             $table->string('event');
             $table->string('slug')->unique();
             $table->string('cover')->default('cover.jpg');
+            $table->string('start_sale')->nullable();
             $table->string('tanggal')->default('2027-01-20');
+            $table->string('event_end')->nullable();
             $table->string('alamat')->default('Jakarta');
             $table->string('status')->default('active');
             $table->string('konfirmasi')->default('1');
@@ -1017,6 +1023,7 @@ class GuestCheckoutFlowTest extends TestCase
             $table->integer('nominal')->default(10000);
             $table->integer('min_beli')->default(0);
             $table->integer('limit')->default(10);
+            $table->integer('digunakan')->default(0);
             $table->string('status')->default('active');
             $table->softDeletes();
             $table->timestamps();
@@ -1049,8 +1056,12 @@ class GuestCheckoutFlowTest extends TestCase
         Schema::create('voucher_usages', function ($table) {
             $table->id();
             $table->unsignedBigInteger('voucher_id');
+            $table->string('voucher_uid')->nullable();
             $table->string('cart_uid')->unique();
             $table->string('invoice')->nullable();
+            $table->string('code')->nullable();
+            $table->integer('discount_amount')->default(0);
+            $table->timestamp('used_at')->nullable();
             $table->timestamps();
         });
 
@@ -1087,12 +1098,190 @@ class GuestCheckoutFlowTest extends TestCase
             'uid' => (string) Str::uuid(),
             'event' => 'Festival Guest Test',
             'slug' => 'festival-guest-'.Str::lower(Str::random(6)),
+            'start_sale' => null,
+            'event_end' => null,
             'status' => 'active',
             'konfirmasi' => '1',
             'pajak' => 0,
             'payment_otp_enabled' => false,
             'registration_mode' => Event::REGISTRATION_MODE_TICKETING,
         ], $overrides));
+    }
+
+    public function test_checkout_rejects_events_before_start_sale_and_after_event_end(): void
+    {
+        $notYetOpen = $this->event([
+            'start_sale' => now()->addHours(2)->toDateTimeString(),
+            'event_end' => now()->addDays(2)->toDateTimeString(),
+        ]);
+        $notOpenHarga = $this->harga($notYetOpen, ['harga' => 100000, 'qty' => 5]);
+
+        $this->post('/checkout', [
+            'event_uid' => $notYetOpen->uid,
+            'tickets' => [['harga_id' => $notOpenHarga->id, 'quantity' => 1]],
+        ])->assertRedirect()->assertSessionHas('error');
+
+        $this->assertSame(0, (int) $notOpenHarga->fresh()->reserved_qty);
+
+        $alreadyEnded = $this->event([
+            'start_sale' => now()->subDays(2)->toDateTimeString(),
+            'event_end' => now()->subHour()->toDateTimeString(),
+        ]);
+        $endedHarga = $this->harga($alreadyEnded, ['harga' => 100000, 'qty' => 5]);
+
+        $this->post('/checkout', [
+            'event_uid' => $alreadyEnded->uid,
+            'tickets' => [['harga_id' => $endedHarga->id, 'quantity' => 1]],
+        ])->assertRedirect()->assertSessionHas('error');
+
+        $this->assertSame(0, (int) $endedHarga->fresh()->reserved_qty);
+
+        $activeWindow = $this->event([
+            'start_sale' => now()->subHour()->toDateTimeString(),
+            'event_end' => now()->addDays(2)->toDateTimeString(),
+        ]);
+        $activeHarga = $this->harga($activeWindow, ['harga' => 100000, 'qty' => 5]);
+
+        $this->post('/checkout', [
+            'event_uid' => $activeWindow->uid,
+            'tickets' => [['harga_id' => $activeHarga->id, 'quantity' => 1]],
+        ])->assertRedirect();
+
+        $this->assertSame(1, (int) $activeHarga->fresh()->reserved_qty);
+    }
+
+    public function test_paynow_settles_zero_gross_amount_cart_directly_without_midtrans_api(): void
+    {
+        Mail::fake();
+        Bus::fake([sendEmailETransaksi::class]);
+
+        $event = $this->event();
+        $harga = $this->harga($event, ['harga' => 50000, 'qty' => 5]);
+        $gateway = PaymentGateway::create([
+            'payment' => 'Free Voucher Channel',
+            'slug' => 'qris',
+            'midtrans_code' => 'other_qris',
+            'fee_type' => 'fixed',
+            'fee_fixed' => 0,
+            'fee_percent' => 0,
+            'biaya' => 0,
+            'is_active' => true,
+        ]);
+        EventPaymentGateway::create([
+            'event_id' => $event->id,
+            'payment_gateway_id' => $gateway->id,
+            'is_active' => true,
+            'fee_mode' => 'global',
+        ]);
+        $voucher = $this->voucher($event, [
+            'code' => 'FREE100',
+            'jenis' => 'nominal',
+            'nominal' => 50000,
+        ]);
+
+        $this->post('/checkout', [
+            'event_uid' => $event->uid,
+            'tickets' => [['harga_id' => $harga->id, 'quantity' => 1]],
+        ])->assertRedirect();
+
+        $cart = Cart::firstOrFail();
+        $checkoutUrl = route('checkout.guest.show', ['uid' => $cart->uid]);
+
+        $this->post('/checkVoucer', [
+            'cartUid' => $cart->uid,
+            'code' => $voucher->code,
+        ])->assertRedirect();
+
+        Mockery::mock('alias:Midtrans\Snap')->shouldNotReceive('createTransaction');
+
+        $response = $this->from($checkoutUrl)->post('/paynow', [
+            'cart_uid' => $cart->uid,
+            'payment_gateway_id' => $gateway->id,
+            'ticket_holder_name' => 'Gratis Buyer',
+            'ticket_recipient_email' => 'gratis@example.com',
+            'ticket_holder_phone' => '081234567890',
+            'ticket_holder_gender' => 'pria',
+            'agree_terms' => '1',
+        ]);
+
+        $cart->refresh();
+        $response->assertRedirect();
+        $this->assertStringContainsString('/checkout/'.$cart->uid.'/selesai', (string) $response->headers->get('Location'));
+        $this->assertSame(Cart::STATUS_SUCCESS, $cart->status);
+        $this->assertSame(0, (int) $cart->gross_amount);
+        $this->assertSame(1, (int) $harga->fresh()->sold_qty);
+        $this->assertSame(0, (int) $harga->fresh()->reserved_qty);
+        Bus::assertDispatched(sendEmailETransaksi::class);
+    }
+
+    public function test_checkout_rate_limiter_enforces_ip_cap_across_rotated_guest_sessions(): void
+    {
+        Cache::flush();
+        $event = $this->event();
+        $harga = $this->harga($event, ['harga' => 100000, 'qty' => 50]);
+
+        for ($i = 0; $i < 15; $i++) {
+            $this->flushSession();
+            $this->post('/checkout', [
+                'event_uid' => $event->uid,
+                'tickets' => [['harga_id' => $harga->id, 'quantity' => 1]],
+            ])->assertRedirect();
+        }
+
+        $this->flushSession();
+        $this->post('/checkout', [
+            'event_uid' => $event->uid,
+            'tickets' => [['harga_id' => $harga->id, 'quantity' => 1]],
+        ])->assertStatus(429);
+
+        Cache::flush();
+    }
+
+    public function test_midtrans_callback_rejects_fractional_gross_amount_mismatch(): void
+    {
+        $event = $this->event();
+        $harga = $this->harga($event, ['harga' => 100000, 'qty' => 5, 'reserved_qty' => 1]);
+        $gateway = $this->gateway($event);
+
+        $cart = Cart::create([
+            'uid' => (string) Str::uuid(),
+            'is_guest' => true,
+            'event_uid' => $event->uid,
+            'invoice' => 'INV-FRAC-001',
+            'ticket_holder_name' => 'Test Buyer',
+            'ticket_recipient_email' => 'frac@example.com',
+            'status' => Cart::STATUS_PENDING,
+            'payment_gateway_id' => $gateway->id,
+            'payment_type' => $gateway->slug,
+            'gross_amount' => 105000,
+        ]);
+        HargaCart::create([
+            'uid' => $cart->uid,
+            'event_uid' => $event->uid,
+            'harga_id' => $harga->id,
+            'orderBy' => 1,
+            'kategori_harga' => 'Festival',
+            'quantity' => 1,
+            'harga_ticket' => 100000,
+        ]);
+        Transaction::create([
+            'uid' => $cart->uid,
+            'user_uid' => null,
+            'event_uid' => $event->uid,
+            'invoice' => $cart->invoice,
+            'amount' => '105000',
+            'gross_amount' => 105000,
+            'status_transaksi' => Cart::STATUS_PENDING,
+            'payment_type' => $gateway->slug,
+        ]);
+
+        $payload = $this->signedCallbackPayload($cart->invoice, 'settlement', '200', '105000.49');
+
+        $this->postJson('/api/callback', $payload)
+            ->assertStatus(400)
+            ->assertJson(['message' => 'Gross amount mismatch']);
+
+        $this->assertSame(Cart::STATUS_PENDING, $cart->fresh()->status);
     }
 
     protected function harga(Event $event, array $overrides = []): Harga
