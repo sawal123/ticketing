@@ -569,6 +569,25 @@ class TicketReservationService
             ->limit($limit)
             ->pluck('id');
 
+        return $this->releaseExpiredCartIds($cartIds);
+    }
+
+    public function releaseExpiredForEvent(string $eventUid, int $limit = 200): int
+    {
+        $cartIds = Cart::where('event_uid', $eventUid)
+            ->whereIn('status', Cart::ACTIVE_RESERVATION_STATUSES)
+            ->whereNotNull('expires_at')
+            ->where('expires_at', '<=', now())
+            ->whereNull('reservation_released_at')
+            ->orderBy('id')
+            ->limit($limit)
+            ->pluck('id');
+
+        return $this->releaseExpiredCartIds($cartIds);
+    }
+
+    private function releaseExpiredCartIds(iterable $cartIds): int
+    {
         $released = 0;
 
         foreach ($cartIds as $cartId) {

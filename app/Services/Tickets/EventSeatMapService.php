@@ -21,6 +21,47 @@ class EventSeatMapService
             && EventSeat::where('event_uid', $event->uid)->exists();
     }
 
+    public function hasLockedSeatTransactions(Event $event): bool
+    {
+        if (! Schema::hasTable('event_seats')) {
+            return false;
+        }
+
+        if (EventSeat::query()
+            ->where('event_uid', $event->uid)
+            ->whereIn('status', [EventSeat::STATUS_RESERVED, EventSeat::STATUS_SOLD])
+            ->exists()) {
+            return true;
+        }
+
+        $seatedHargaIds = EventSeat::query()
+            ->where('event_uid', $event->uid)
+            ->whereNotNull('harga_id')
+            ->distinct()
+            ->pluck('harga_id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if ($seatedHargaIds === []) {
+            return false;
+        }
+
+        return Cart::query()
+            ->where('event_uid', $event->uid)
+            ->whereIn('status', [
+                Cart::STATUS_SUCCESS,
+                Cart::STATUS_RESERVED,
+                Cart::STATUS_PENDING,
+                Cart::STATUS_PAYMENT_REVIEW,
+                Cart::STATUS_UNPAID,
+            ])
+            ->where(function ($query) use ($seatedHargaIds) {
+                $query->whereHas('seats')
+                    ->orWhereHas('hargaCarts', fn ($hc) => $hc->whereIn('harga_id', $seatedHargaIds));
+            })
+            ->exists();
+    }
+
     /**
      * @return array<int, int>
      */
@@ -349,6 +390,43 @@ class EventSeatMapService
                 throw ValidationException::withMessages([
                     'section' => 'Zona tidak dapat dihapus karena masih memiliki kursi direservasi/terjual.',
                 ]);
+            }
+
+            $sectionHargaIds = EventSeat::query()
+                ->where('event_uid', $event->uid)
+                ->where('section', $section)
+                ->whereNotNull('harga_id')
+                ->distinct()
+                ->pluck('harga_id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            foreach ($sectionHargaIds as $hargaId) {
+                $hasRemainingOtherSection = EventSeat::query()
+                    ->where('event_uid', $event->uid)
+                    ->where('section', '!=', $section)
+                    ->where('harga_id', $hargaId)
+                    ->exists();
+
+                if (! $hasRemainingOtherSection) {
+                    $hasCartTx = Cart::query()
+                        ->where('event_uid', $event->uid)
+                        ->whereIn('status', [
+                            Cart::STATUS_SUCCESS,
+                            Cart::STATUS_RESERVED,
+                            Cart::STATUS_PENDING,
+                            Cart::STATUS_PAYMENT_REVIEW,
+                            Cart::STATUS_UNPAID,
+                        ])
+                        ->whereHas('hargaCarts', fn ($hc) => $hc->where('harga_id', $hargaId))
+                        ->exists();
+
+                    if ($hasCartTx) {
+                        throw ValidationException::withMessages([
+                            'section' => 'Zona tidak dapat dihapus karena kategori tiket ini sudah memiliki transaksi pada denah kursi.',
+                        ]);
+                    }
+                }
             }
 
             return EventSeat::query()
