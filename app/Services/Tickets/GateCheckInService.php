@@ -7,6 +7,7 @@ use App\Models\Cart;
 use App\Models\Event;
 use Closure;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class GateCheckInService
 {
@@ -98,7 +99,7 @@ class GateCheckInService
                 throw new GateTokenException('Tiket sudah pernah digunakan.', 409);
             }
 
-            return $cart->fresh(['event', 'users', 'cashBuyer', 'hargaCarts']);
+            return $cart->fresh($this->eagerRelations());
         }, 3);
     }
 
@@ -130,9 +131,19 @@ class GateCheckInService
         return $this->firstCredentialMatch($query, $lock, 'Kode manual tidak valid.');
     }
 
+    private function eagerRelations(): array
+    {
+        $relations = ['event', 'users', 'cashBuyer', 'hargaCarts'];
+        if (Schema::hasTable('event_seats')) {
+            $relations[] = 'seats';
+        }
+
+        return $relations;
+    }
+
     private function ticketQuery()
     {
-        return Cart::query()->with(['event', 'users', 'cashBuyer', 'hargaCarts']);
+        return Cart::query()->with($this->eagerRelations());
     }
 
     private function firstCredentialMatch($query, bool $lock, string $notFoundMessage): Cart

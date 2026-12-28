@@ -9,6 +9,8 @@ use App\Models\Event;
 use App\Services\Tickets\GateCheckInService;
 use App\Services\Tickets\GateTokenService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class ConfirmController extends Controller
 {
@@ -62,18 +64,34 @@ class ConfirmController extends Controller
             ], 403);
         }
 
-        $cart = Cart::select(['carts.uid', 'carts.konfirmasi', 'events.event', 'users.name', 'users.gambar'])
-            ->where('event_uid', $data)
+        $select = [
+            'carts.uid',
+            'carts.invoice',
+            'carts.konfirmasi',
+            'carts.payment_type',
+            'carts.scanned_at',
+            'events.event',
+            DB::raw("COALESCE(NULLIF(cashes.name, ''), NULLIF(carts.ticket_holder_name, ''), NULLIF(users.name, ''), 'Guest') as name"),
+            'users.gambar',
+        ];
+        if (Schema::hasColumn('carts', 'is_guest')) {
+            $select[] = 'carts.is_guest';
+        }
+
+        $cart = Cart::select($select)
+            ->where('carts.event_uid', $data)
             ->where('carts.konfirmasi', '1')
             ->join('events', 'events.uid', '=', 'carts.event_uid')
-            ->join('users', 'users.uid', '=', 'carts.user_uid')
+            ->leftJoin('users', 'users.uid', '=', 'carts.user_uid')
+            ->leftJoin('cashes', function ($join) {
+                $join->on('cashes.uid', '=', 'carts.uid')
+                    ->whereNull('cashes.deleted_at');
+            })
             ->get();
-        if ($data !== null) {
-            return response()->json([
-                'cart' => $cart,
 
-            ], 200);
-        }
+        return response()->json([
+            'cart' => $cart,
+        ], 200);
     }
 
     public function checkTicketByGateToken(Request $request)
@@ -115,17 +133,7 @@ class ConfirmController extends Controller
             ], $exception->status);
         }
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Check-in berhasil.',
-            'data' => [
-                'uid' => $ticket->uid,
-                'invoice' => $ticket->invoice,
-                'scanned_at' => $ticket->scanned_at?->toIso8601String(),
-                'scanned_by' => $ticket->scanned_by,
-                'scan_device_id' => $ticket->scan_device_id,
-            ],
-        ], 200);
+        return $this->checkInResponse($ticket);
     }
 
     public function checkTicketByManualCode(Request $request)
@@ -174,16 +182,22 @@ class ConfirmController extends Controller
             ], $exception->status);
         }
 
+        return $this->checkInResponse($ticket);
+    }
+
+    private function checkInResponse(Cart $ticket)
+    {
+        $summary = $this->ticketPayload($ticket);
+
         return response()->json([
             'success' => true,
             'message' => 'Check-in berhasil.',
-            'data' => [
-                'uid' => $ticket->uid,
-                'invoice' => $ticket->invoice,
+            'data' => array_merge($summary, [
                 'scanned_at' => $ticket->scanned_at?->toIso8601String(),
                 'scanned_by' => $ticket->scanned_by,
                 'scan_device_id' => $ticket->scan_device_id,
-            ],
+                'status_label' => 'Terverifikasi',
+            ]),
         ], 200);
     }
 
@@ -192,27 +206,46 @@ class ConfirmController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Tiket ditemukan.',
-            'data' => [
-                'uid' => $ticket->uid,
-                'invoice' => $ticket->invoice,
-                'event_name' => $ticket->event->event ?? '-',
-                'cover' => $ticket->event->cover ?? null,
-                'buyer_name' => $ticket->payment_type === 'cash'
-                    ? ($ticket->cashBuyer->name ?? '-')
-                    : ($ticket->users->name ?? '-'),
-                'email' => $ticket->payment_type === 'cash'
-                    ? ($ticket->cashBuyer->email ?? '-')
-                    : ($ticket->users->email ?? '-'),
-                'order_date' => $ticket->created_at?->format('d M Y H:i'),
-                'konfirmasi' => $ticket->konfirmasi,
-                'status_label' => 'Belum Terverifikasi',
-                'ticket_items' => $ticket->hargaCarts->map(fn ($item) => [
-                    'jenis_tiket' => $item->kategori_harga,
-                    'qty' => $item->quantity,
-                ]),
-                'total_qty' => $ticket->hargaCarts->sum('quantity'),
-            ],
+            'data' => $this->ticketPayload($ticket),
         ], 200);
+    }
+
+    private function ticketPayload(Cart $ticket): array
+    {
+        $items = $ticket->hargaCarts;
+        $seats = Schema::hasTable('event_seats') && $ticket->relationLoaded('seats')
+            ? $ticket->seats
+            : collect();
+
+        return [
+            'uid' => $ticket->uid,
+            'invoice' => $ticket->invoice,
+            'event_name' => $ticket->event->event ?? '-',
+            'cover' => $ticket->event->cover ?? null,
+            'buyer_name' => $ticket->buyerName(),
+            'email' => $ticket->buyerEmail() ?? '-',
+            'buyer_phone' => $ticket->buyerPhone(),
+            'is_guest' => $ticket->isGuest(),
+            'payment_type' => $ticket->payment_type,
+            'order_date' => $ticket->created_at?->format('d M Y H:i'),
+            'konfirmasi' => $ticket->konfirmasi,
+            'status_label' => (string) $ticket->konfirmasi === '1' ? 'Terverifikasi' : 'Belum Terverifikasi',
+            'ticket_items' => $items->map(fn ($item) => [
+                'jenis_tiket' => $item->kategori_harga,
+                'qty' => (int) $item->quantity,
+                'bundle_size' => max(1, (int) ($item->bundle_size ?? 1)),
+                'total_entries' => $item->totalTicketEntries(),
+            ])->values()->all(),
+            'total_qty' => (int) $items->sum('quantity'),
+            'effective_total_qty' => (int) $items->sum(fn ($item) => $item->totalTicketEntries()),
+            'seat_codes' => $seats->pluck('seat_code')->values()->all(),
+            'seats' => $seats->map(fn ($seat) => [
+                'seat_code' => $seat->seat_code,
+                'section' => $seat->section,
+                'row_label' => $seat->row_label,
+                'seat_number' => (int) $seat->seat_number,
+            ])->values()->all(),
+        ];
     }
 
     public function listEvent(Request $request)
@@ -223,25 +256,27 @@ class ConfirmController extends Controller
         // 2. Tentukan ID Pemilik Event (Penyewa)
         $ownerId = ($user->role === 'staff') ? $user->parent_uid : $user->uid;
 
+        $entryExpression = Schema::hasColumn('harga_carts', 'bundle_size')
+            ? 'COALESCE(SUM(harga_carts.quantity * COALESCE(NULLIF(harga_carts.bundle_size, 0), 1)), 0)'
+            : 'COALESCE(SUM(harga_carts.quantity), 0)';
+
         // 3. Ambil event + Hitung Total Tiket Terjual & Terverifikasi dalam 1 Kueri!
         $events = Event::where('user_uid', $ownerId)
             ->whereNotNull('konfirmasi')
             ->addSelect([
-                // Menghitung TOTAL TIKET TERJUAL (Semua transaksi SUCCESS)
-                'tiket_terjual' => Cart::selectRaw('COALESCE(SUM(harga_carts.quantity), 0)')
+                // Menghitung TOTAL TIKET TERJUAL (Semua transaksi SUCCESS, termasuk bundling entries)
+                'tiket_terjual' => Cart::selectRaw($entryExpression)
                     ->join('harga_carts', 'harga_carts.uid', '=', 'carts.uid')
                     ->whereColumn('carts.event_uid', 'events.uid')
                     ->whereNull('harga_carts.deleted_at')
                     ->where('carts.status', 'SUCCESS'),
 
                 // Menghitung TOTAL TIKET TERVERIFIKASI (Sudah di-scan/Hadir)
-                'tiket_terverifikasi' => Cart::selectRaw('COALESCE(SUM(harga_carts.quantity), 0)')
+                'tiket_terverifikasi' => Cart::selectRaw($entryExpression)
                     ->join('harga_carts', 'harga_carts.uid', '=', 'carts.uid')
                     ->whereColumn('carts.event_uid', 'events.uid')
                     ->whereNull('harga_carts.deleted_at')
                     ->where('carts.status', 'SUCCESS')
-                    // PERHATIAN: Ganti 'Hadir' dengan string status yang kamu pakai saat tiket di-scan
-                    // (misal: 'Terverifikasi', 'Scanned', atau cek di kolom 'status'/'konfirmasi' kamu)
                     ->where('carts.konfirmasi', 1),
             ])
             ->orderBy('created_at', 'desc')

@@ -54,6 +54,12 @@ class RouteServiceProvider extends ServiceProvider
             );
         });
 
+        RateLimiter::for('gate-scan', function (Request $request) {
+            return Limit::perMinute(120)->by(
+                ($request->user()?->id ?: 'guest').':'.$request->ip()
+            );
+        });
+
         RateLimiter::for('scanner-login', function (Request $request) {
             $email = strtolower(trim((string) $request->input('email', '')));
 
