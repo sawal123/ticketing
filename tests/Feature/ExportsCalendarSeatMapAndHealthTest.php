@@ -446,12 +446,30 @@ class ExportsCalendarSeatMapAndHealthTest extends TestCase
         Livewire::actingAs($organizer)
             ->test(DashboardEventDetail::class, ['uid' => $event->uid])
             ->call('setTab', 'seat-map')
+            ->assertSee('background-color: #10b981; border-color: #059669; color: #ffffff;', false)
             ->call('confirmClearSeatSection', 'VIP')
             ->assertSet('deletingSeatSection', 'VIP')
             ->assertDispatched('open-modal')
-            ->call('toggleSeatDisabled', $seatA1->id);
+            ->call('toggleSeatDisabled', $seatA1->id)
+            ->assertSee('background-color: #e2e8f0; border-color: #cbd5e1; color: #64748b; text-decoration: line-through;', false);
 
         $this->assertSame(EventSeat::STATUS_DISABLED, $seatA1->fresh()->status);
+
+        // Before any transaction exists, organizer can still toggle seat_map_enabled OFF and back ON
+        Livewire::actingAs($organizer)
+            ->test(DashboardEventDetail::class, ['uid' => $event->uid])
+            ->call('setTab', 'seat-map')
+            ->assertViewHas('seatMapToggleLocked', false)
+            ->call('toggleSeatMapEnabled');
+
+        $this->assertFalse((bool) $event->fresh()->seat_map_enabled);
+
+        Livewire::actingAs($organizer)
+            ->test(DashboardEventDetail::class, ['uid' => $event->uid])
+            ->call('setTab', 'seat-map')
+            ->call('toggleSeatMapEnabled');
+
+        $this->assertTrue((bool) $event->fresh()->seat_map_enabled);
 
         // Event page displays interactive Seat Map picker
         $this->get('/ticket/'.$event->slug)
@@ -477,6 +495,21 @@ class ExportsCalendarSeatMapAndHealthTest extends TestCase
         $this->get('/detail-ticket/'.$cart1->uid.'/'.$buyer1->uid)
             ->assertOk()
             ->assertSee('VIP-A2, VIP-B1');
+
+        // EO cannot toggle reserved seat VIP-A2, but can inspect who is holding it
+        Livewire::actingAs($organizer)
+            ->test(DashboardEventDetail::class, ['uid' => $event->uid])
+            ->call('setTab', 'seat-map')
+            ->assertSee('inspectSeat('.$seatA2->id.')', false)
+            ->call('toggleSeatDisabled', $seatA2->id)
+            ->call('inspectSeat', $seatA2->id)
+            ->assertSet('inspectedSeatId', $seatA2->id)
+            ->assertDispatched('open-modal', name: 'seat-info-modal')
+            ->assertSee('Kursi sedang dipesan (proses pembayaran) di GoTik.')
+            ->assertSee($buyer1->name)
+            ->assertSee($buyer1->email);
+
+        $this->assertSame(EventSeat::STATUS_RESERVED, $seatA2->fresh()->status);
 
         // EO cannot shrink reserved seat VIP-A2 or rename section while reserved
         Livewire::actingAs($organizer)
@@ -549,6 +582,43 @@ class ExportsCalendarSeatMapAndHealthTest extends TestCase
         $this->get($signedTicketUrl)
             ->assertOk()
             ->assertSee('VIP-A2');
+
+        // Sold seat shows lock icon, refuses manual unlock, shows buyer notice/details & opens transaction
+        $organizerComponent = Livewire::actingAs($organizer)
+            ->test(DashboardEventDetail::class, ['uid' => $event->uid])
+            ->call('setTab', 'seat-map')
+            ->assertSee('inspectSeat('.$seatA2->id.')', false)
+            ->call('toggleSeatDisabled', $seatA2->id);
+
+        $this->assertSame(EventSeat::STATUS_SOLD, $seatA2->fresh()->status);
+
+        // Organizer CANNOT revert seat_map_enabled back to false once a seat is reserved or sold
+        Livewire::actingAs($organizer)
+            ->test(DashboardEventDetail::class, ['uid' => $event->uid])
+            ->call('setTab', 'seat-map')
+            ->assertViewHas('seatMapToggleLocked', true)
+            ->assertSee('Terkunci (Sudah Ada Transaksi)')
+            ->call('toggleSeatMapEnabled');
+
+        $this->assertTrue((bool) $event->fresh()->seat_map_enabled);
+
+        // Organizer CANNOT delete the last section once seat transactions exist
+        $organizerComponent
+            ->call('clearSeatSection', 'VIP');
+        $this->assertGreaterThan(0, EventSeat::where('event_uid', $event->uid)->where('section', 'VIP')->count());
+
+        $organizerComponent
+            ->call('inspectSeat', $seatA2->id)
+            ->assertSet('inspectedSeatId', $seatA2->id)
+            ->assertDispatched('open-modal', name: 'seat-info-modal')
+            ->assertSee('Kursi sudah dibeli dari sistem GoTik.')
+            ->assertSee('Guest Seat Buyer')
+            ->assertSee('guest-seat@example.com')
+            ->assertSee($guestCart->invoice)
+            ->call('openTransactionFromSeat', $guestCart->uid)
+            ->assertSet('selectedTransactionId', $guestCart->uid)
+            ->assertDispatched('close-modal', name: 'seat-info-modal')
+            ->assertDispatched('open-modal', name: 'transaction-detail-modal');
     }
 
     public function test_hybrid_seat_map_allows_mixing_seated_and_non_seated_categories_with_server_guards(): void

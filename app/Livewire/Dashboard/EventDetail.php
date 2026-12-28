@@ -23,6 +23,7 @@ use App\Services\Reports\SpreadsheetExportService;
 use App\Services\SecureImageStorage;
 use App\Services\Tickets\EventSeatMapService;
 use App\Services\Tickets\GateTokenService;
+use App\Services\Tickets\TicketReservationService;
 use App\Support\ExportSanitizer;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -158,6 +159,9 @@ class EventDetail extends Component
 
     // For Transaction Detail Modal
     public $selectedTransactionId;
+
+    // For Seat Info Modal (Sold / Reserved Seat Inspection)
+    public ?int $inspectedSeatId = null;
 
     // For Resend Email Confirmation
     public $resendEmailUid;
@@ -333,6 +337,7 @@ class EventDetail extends Component
         if ($this->activeTab === 'umum') {
             $with[] = 'talents';
         } elseif ($this->activeTab === 'tiket' || $this->activeTab === 'seat-map') {
+            app(TicketReservationService::class)->releaseExpiredForEvent((string) $this->eventUid);
             $with['hargas'] = function ($query) {
                 $query->withSum(['hargaCarts as sold_count' => function ($q) {
                     $q->whereHas('cart', function ($c) {
@@ -1245,6 +1250,8 @@ class EventDetail extends Component
     public function editTicket($id)
     {
         $harga = $this->authorizedHarga($id);
+        app(TicketReservationService::class)->releaseExpiredForEvent((string) $harga->uid);
+        $harga->refresh();
         $this->resetValidation();
         $this->editingHargaId = $id;
         $this->editingHarga = [
@@ -1309,6 +1316,8 @@ class EventDetail extends Component
         }
 
         $harga = $this->authorizedHarga($this->editingHargaId);
+        app(TicketReservationService::class)->releaseExpiredForEvent((string) $harga->uid);
+        $harga->refresh();
         $minimumQty = $this->minimumLockedQty($harga);
         if ((int) $this->editingHarga['qty'] < $minimumQty) {
             $this->addError('editingHarga.qty', 'Qty tiket tidak boleh lebih kecil dari jumlah tiket yang sudah terjual atau sedang dipesan.');
@@ -1793,14 +1802,29 @@ class EventDetail extends Component
 
         $seatHargaOptions = collect();
         $seatSections = collect();
+        $seatMapToggleLocked = false;
+        $inspectedSeat = null;
         if ($this->activeTab === 'seat-map') {
             $seatHargaOptions = $event->hargas->sortBy('harga')->values();
             if ($this->seatHargaId === null && $seatHargaOptions->isNotEmpty()) {
                 $this->seatHargaId = (int) $seatHargaOptions->first()->id;
             }
             if (Schema::hasTable('event_seats')) {
-                $seatSections = $event->seats()->with('harga')->get()->groupBy('section');
+                $seatSections = $event->seats()
+                    ->with(['harga', 'cart.users', 'cart.cashBuyer'])
+                    ->get()
+                    ->groupBy('section');
+                $seatMapToggleLocked = (bool) ($event->seat_map_enabled ?? false)
+                    && app(EventSeatMapService::class)->hasLockedSeatTransactions($event);
             }
+        }
+
+        if ($this->inspectedSeatId !== null && Schema::hasTable('event_seats')) {
+            $inspectedSeat = EventSeat::query()
+                ->with(['harga', 'cart.users', 'cart.cashBuyer'])
+                ->where('event_uid', $event->uid)
+                ->whereKey($this->inspectedSeatId)
+                ->first();
         }
 
         return view('livewire.dashboard.event-detail', [
@@ -1826,6 +1850,8 @@ class EventDetail extends Component
             'mouCompleted' => $mouCompleted,
             'seatHargaOptions' => $seatHargaOptions,
             'seatSections' => $seatSections,
+            'seatMapToggleLocked' => $seatMapToggleLocked,
+            'inspectedSeat' => $inspectedSeat,
             'ticketTourSteps' => $this->activeTab === 'tiket' && auth()->user()?->role === 'penyewa'
                 ? $this->ticketTourSteps()
                 : [],
@@ -2165,7 +2191,14 @@ class EventDetail extends Component
     private function minimumLockedQty(Harga $harga): int
     {
         $cartQuantity = (int) $harga->hargaCarts()
-            ->whereHas('cart', fn ($query) => $query->whereIn('status', self::LOCKED_QTY_STATUSES))
+            ->whereHas('cart', function ($query) {
+                $query->whereIn('status', self::LOCKED_QTY_STATUSES)
+                    ->where(function ($activeQuery) {
+                        $activeQuery->whereNotIn('status', Cart::ACTIVE_RESERVATION_STATUSES)
+                            ->orWhereNull('expires_at')
+                            ->orWhere('expires_at', '>', now());
+                    });
+            })
             ->sum('quantity');
 
         return max((int) $harga->sold_qty + (int) $harga->reserved_qty, $cartQuantity);
@@ -2181,7 +2214,18 @@ class EventDetail extends Component
             return;
         }
 
-        $nextState = ! (bool) ($event->seat_map_enabled ?? false);
+        $currentState = (bool) ($event->seat_map_enabled ?? false);
+        $nextState = ! $currentState;
+
+        if (! $nextState && app(EventSeatMapService::class)->hasLockedSeatTransactions($event)) {
+            session()->flash(
+                'error',
+                'Denah kursi tidak dapat dinonaktifkan kembali ke tiket biasa karena sudah ada transaksi pada kategori denah kursi.'
+            );
+
+            return;
+        }
+
         $event->update(['seat_map_enabled' => $nextState]);
 
         session()->flash(
@@ -2421,6 +2465,37 @@ class EventDetail extends Component
         } catch (ValidationException $e) {
             session()->flash('error', collect($e->errors())->flatten()->first() ?? 'Kursi tidak dapat diubah.');
         }
+    }
+
+    public function inspectSeat(int $seatId): void
+    {
+        $event = $this->getEventData();
+
+        if (! Schema::hasTable('event_seats')) {
+            return;
+        }
+
+        $seat = EventSeat::query()
+            ->where('event_uid', $event->uid)
+            ->whereKey($seatId)
+            ->firstOrFail();
+
+        if (! in_array($seat->status, [EventSeat::STATUS_SOLD, EventSeat::STATUS_RESERVED], true)) {
+            $this->inspectedSeatId = null;
+            session()->flash('message', "Kursi {$seat->seat_code} berstatus ".strtoupper((string) $seat->status).'.');
+
+            return;
+        }
+
+        $this->inspectedSeatId = $seat->id;
+        $this->dispatch('open-modal', name: 'seat-info-modal');
+    }
+
+    public function openTransactionFromSeat(string $cartUid): void
+    {
+        $this->dispatch('close-modal', name: 'seat-info-modal');
+        $this->inspectedSeatId = null;
+        $this->showTransactionDetail($cartUid);
     }
 
     public function confirmClearSeatSection(string $section): void

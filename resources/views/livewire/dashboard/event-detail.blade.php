@@ -169,7 +169,6 @@
                         <x-admin.card title="Talent / Pengisi Acara">
                             <x-slot name="headerAction">
                                 <x-admin.button variant="primary" size="md" icon="plus"
-                                    class="!px-3 !py-1.5 !text-[10px] font-black uppercase tracking-widest"
                                     wire:click="openAddTalentModal" loading-target="openAddTalentModal">
                                     Tambah Talent
                                 </x-admin.button>
@@ -1257,26 +1256,44 @@
                 <div class="space-y-6">
                     <div class="bg-white dark:bg-slate-800 rounded-2xl p-6 shadow-sm border border-slate-100 dark:border-slate-700 flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div>
-                            <div class="flex items-center gap-3">
+                            <div class="flex flex-wrap items-center gap-3">
                                 <h3 class="text-lg font-bold text-slate-900 dark:text-white">Denah Kursi Interaktif (Opsional)</h3>
                                 <span class="px-2.5 py-1 rounded-full text-xs font-bold {{ $event->seat_map_enabled ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300' }}">
                                     {{ $event->seat_map_enabled ? 'Aktif untuk Pembeli' : 'Nonaktif' }}
                                 </span>
+                                @if ($seatMapToggleLocked)
+                                    <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                                            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                        </svg>
+                                        Terkunci (Sudah Ada Transaksi)
+                                    </span>
+                                @endif
                             </div>
                             <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
                                 Mode Hybrid per kategori: kategori yang dibuatkan kursinya akan muncul sebagai denah kursi interaktif untuk pembeli, sedangkan kategori tanpa kursi tetap tampil dengan pemilih jumlah (+ / -) biasa.
                             </p>
+                            @if ($seatMapToggleLocked)
+                                <p class="text-xs font-medium text-amber-700 dark:text-amber-300 mt-1.5">
+                                    Denah kursi tidak dapat dinonaktifkan kembali menjadi tiket biasa karena sudah memiliki transaksi.
+                                </p>
+                            @endif
                         </div>
-                        <div wire:key="seat-map-toggle-{{ $event->seat_map_enabled ? '1' : '0' }}"
+                        <div wire:key="seat-map-toggle-{{ $event->seat_map_enabled ? '1' : '0' }}-{{ $seatMapToggleLocked ? 'locked' : 'open' }}"
                             class="flex items-center gap-2.5 flex-shrink-0"
-                            x-data="{ active: @js((bool) $event->seat_map_enabled) }">
+                            x-data="{ active: @js((bool) $event->seat_map_enabled), locked: @js((bool) $seatMapToggleLocked) }">
                             <button type="button"
-                                x-on:click="active = !active; $wire.toggleSeatMapEnabled()"
+                                @if ($seatMapToggleLocked)
+                                    disabled
+                                @else
+                                    x-on:click="if (!locked) { active = !active; $wire.toggleSeatMapEnabled(); }"
+                                @endif
                                 role="switch"
                                 :aria-checked="active ? 'true' : 'false'"
-                                aria-label="{{ $event->seat_map_enabled ? 'Nonaktifkan Denah Kursi' : 'Aktifkan Denah Kursi' }}"
-                                title="{{ $event->seat_map_enabled ? 'Nonaktifkan Denah Kursi' : 'Aktifkan Denah Kursi' }}"
-                                class="cursor-pointer relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none"
+                                aria-label="{{ $seatMapToggleLocked ? 'Denah Kursi terkunci karena sudah ada transaksi' : ($event->seat_map_enabled ? 'Nonaktifkan Denah Kursi' : 'Aktifkan Denah Kursi') }}"
+                                title="{{ $seatMapToggleLocked ? 'Terkunci: sudah ada transaksi pada denah kursi' : ($event->seat_map_enabled ? 'Nonaktifkan Denah Kursi' : 'Aktifkan Denah Kursi') }}"
+                                class="relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none {{ $seatMapToggleLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer' }}"
                                 :class="active ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'">
                                 <span
                                     class="inline-block h-4 w-4 transform rounded-full bg-white transition-transform"
@@ -1330,10 +1347,10 @@
                         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-700 pb-4">
                             <h4 class="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">Preview Denah Kursi</h4>
                             <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
-                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-emerald-500"></span> Tersedia (klik untuk blokir)</span>
-                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-amber-500"></span> Direservasi</span>
-                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-slate-500"></span> Terjual</span>
-                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded bg-rose-500"></span> Dinonaktifkan</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded" style="background-color: #10b981;"></span> Tersedia (klik untuk blokir)</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded" style="background-color: #2563eb;"></span> Direservasi (klik lihat info)</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded" style="background-color: #cbd5e1;"></span> Terjual via GoTik (klik lihat pembeli)</span>
+                                <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded border border-slate-300" style="background-color: #e2e8f0;"></span> Dinonaktifkan Offline</span>
                             </div>
                         </div>
 
@@ -1379,20 +1396,40 @@
                                                     <div class="flex flex-wrap gap-1.5">
                                                         @foreach ($rowSeats as $seat)
                                                             @php
+                                                                $isBookedOnline = in_array($seat->status, ['reserved', 'sold'], true);
                                                                 $seatClass = match ($seat->status) {
-                                                                    'available' => 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/25',
-                                                                    'reserved' => 'bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/50 cursor-not-allowed',
-                                                                    'sold' => 'bg-slate-400/20 text-slate-600 dark:text-slate-400 border-slate-400/40 cursor-not-allowed',
-                                                                    'disabled' => 'bg-rose-500/20 text-rose-700 dark:text-rose-300 border-rose-500/40 hover:bg-rose-500/30',
-                                                                    default => 'bg-slate-200 text-slate-600',
+                                                                    'available' => 'cursor-pointer hover:brightness-95',
+                                                                    'reserved' => 'cursor-pointer hover:opacity-90',
+                                                                    'sold' => 'cursor-pointer hover:opacity-90',
+                                                                    'disabled' => 'cursor-pointer opacity-70 hover:opacity-90',
+                                                                    default => '',
+                                                                };
+                                                                $seatStyle = match ($seat->status) {
+                                                                    'available' => 'background-color: #10b981; border-color: #059669; color: #ffffff;',
+                                                                    'reserved' => 'background-color: #2563eb; border-color: #1d4ed8; color: #ffffff;',
+                                                                    'sold' => 'background-color: #cbd5e1; border-color: #94a3b8; color: #334155;',
+                                                                    'disabled' => 'background-color: #e2e8f0; border-color: #cbd5e1; color: #64748b; text-decoration: line-through;',
+                                                                    default => 'background-color: #e2e8f0; border-color: #cbd5e1; color: #64748b;',
+                                                                };
+                                                                $seatTitle = match ($seat->status) {
+                                                                    'sold' => $seat->seat_code.' (Sudah dibeli via GoTik — klik untuk info pembeli)',
+                                                                    'reserved' => $seat->seat_code.' (Sedang checkout di GoTik — klik untuk info)',
+                                                                    'disabled' => $seat->seat_code.' (Dinonaktifkan offline — klik untuk buka lagi)',
+                                                                    default => $seat->seat_code.' (Tersedia — klik untuk blokir offline)',
                                                                 };
                                                             @endphp
                                                             <button type="button"
-                                                                wire:click="toggleSeatDisabled({{ $seat->id }})"
-                                                                @disabled(in_array($seat->status, ['reserved', 'sold'], true))
-                                                                title="{{ $seat->seat_code }} ({{ strtoupper($seat->status) }})"
-                                                                class="min-w-[44px] px-2 py-1 text-[11px] font-bold rounded-lg border transition {{ $seatClass }}">
-                                                                {{ $rowLabel }}{{ $seat->seat_number }}
+                                                                wire:click="{{ $isBookedOnline ? 'inspectSeat('.$seat->id.')' : 'toggleSeatDisabled('.$seat->id.')' }}"
+                                                                title="{{ $seatTitle }}"
+                                                                style="{{ $seatStyle }}"
+                                                                class="min-w-[44px] px-2 py-1 text-[11px] font-bold rounded-lg border inline-flex items-center justify-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition {{ $seatClass }}">
+                                                                @if ($seat->status === 'sold')
+                                                                    <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                                                                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                                                    </svg>
+                                                                @endif
+                                                                <span>{{ $rowLabel }}{{ $seat->seat_number }}</span>
                                                             </button>
                                                         @endforeach
                                                     </div>
@@ -1471,24 +1508,129 @@
         </form>
     </x-admin.modal>
 
+    <!-- Seat Buyer Info Modal -->
+    <x-admin.modal name="seat-info-modal" title="Informasi Kursi Terkunci" icon="lock" maxWidth="lg">
+        @if ($inspectedSeat)
+            @php
+                $seatCart = $inspectedSeat->cart;
+                $isSoldSeat = $inspectedSeat->status === \App\Models\EventSeat::STATUS_SOLD;
+            @endphp
+            <div class="space-y-4">
+                <div class="p-3.5 rounded-xl border text-xs leading-relaxed flex items-start gap-2.5 {{ $isSoldSeat ? 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200' : 'bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800 text-blue-800 dark:text-blue-200' }}">
+                    <svg class="w-4 h-4 shrink-0 mt-0.5 {{ $isSoldSeat ? 'text-slate-600 dark:text-slate-300' : 'text-blue-600 dark:text-blue-300' }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2"></rect>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                    <div>
+                        @if ($isSoldSeat)
+                            <p class="font-bold">Kursi sudah dibeli dari sistem GoTik.</p>
+                            <p class="mt-0.5 text-slate-500 dark:text-slate-400">Ketersediaan kursi yang sudah dibeli user terkunci permanen dan tidak dapat dibuka secara manual.</p>
+                        @else
+                            <p class="font-bold">Kursi sedang dipesan (proses pembayaran) di GoTik.</p>
+                            <p class="mt-0.5 opacity-85">Kursi terkunci sementara hingga batas waktu pembayaran pembeli berakhir.</p>
+                        @endif
+                    </div>
+                </div>
+
+                <div class="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-700 text-sm">
+                    <div class="px-4 py-3 flex items-center justify-between gap-4">
+                        <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Nomor Kursi</span>
+                        <span class="font-extrabold text-slate-900 dark:text-white">
+                            {{ $inspectedSeat->seat_code }} · {{ $inspectedSeat->section }}
+                            @if ($inspectedSeat->harga)
+                                <span class="text-indigo-600 dark:text-indigo-400 font-semibold">({{ $inspectedSeat->harga->kategori }})</span>
+                            @endif
+                        </span>
+                    </div>
+
+                    <div class="px-4 py-3 flex items-center justify-between gap-4">
+                        <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Status</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {{ $isSoldSeat ? 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200' : 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300' }}">
+                            {{ $isSoldSeat ? 'Terjual via GoTik' : 'Direservasi (Checkout)' }}
+                        </span>
+                    </div>
+
+                    @if ($seatCart)
+                        <div class="px-4 py-3 flex items-center justify-between gap-4">
+                            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Nama Pembeli</span>
+                            <span class="font-bold text-slate-800 dark:text-slate-100 text-right">
+                                {{ $seatCart->buyerName() }}
+                                @if ($seatCart->isGuest())
+                                    <span class="ml-1 px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-300">GUEST</span>
+                                @endif
+                            </span>
+                        </div>
+
+                        <div class="px-4 py-3 flex items-center justify-between gap-4">
+                            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Email</span>
+                            <span class="text-slate-700 dark:text-slate-200 text-right break-all">{{ $seatCart->buyerEmail() ?: '-' }}</span>
+                        </div>
+
+                        <div class="px-4 py-3 flex items-center justify-between gap-4">
+                            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">No. WhatsApp</span>
+                            <span class="text-slate-700 dark:text-slate-200 text-right">{{ $seatCart->buyerPhone() ?: '-' }}</span>
+                        </div>
+
+                        <div class="px-4 py-3 flex items-center justify-between gap-4">
+                            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Invoice</span>
+                            <span class="font-mono text-xs font-bold text-indigo-600 dark:text-indigo-400">{{ $seatCart->invoice ?: '-' }}</span>
+                        </div>
+
+                        <div class="px-4 py-3 flex items-center justify-between gap-4">
+                            <span class="text-xs font-bold text-slate-400 uppercase tracking-wider">Metode &amp; Waktu</span>
+                            <span class="text-xs text-slate-600 dark:text-slate-300 text-right">
+                                {{ strtoupper((string) ($seatCart->payment_type ?: 'Belum dipilih')) }}
+                                @if ($seatCart->paid_at)
+                                    · {{ $seatCart->paid_at->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB
+                                @elseif ($seatCart->expires_at)
+                                    · Batas bayar {{ $seatCart->expires_at->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB
+                                @endif
+                            </span>
+                        </div>
+                    @else
+                        <div class="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
+                            Detail transaksi pembeli untuk kursi ini tidak ditemukan.
+                        </div>
+                    @endif
+                </div>
+
+                <div class="flex flex-wrap justify-end gap-2 pt-2">
+                    <x-admin.button type="button" x-on:click="show = false" variant="ghost">Tutup</x-admin.button>
+                    @if ($isSoldSeat && $seatCart && strtoupper((string) $seatCart->status) === \App\Models\Cart::STATUS_SUCCESS)
+                        <x-admin.button type="button"
+                            wire:click="openTransactionFromSeat('{{ $seatCart->uid }}')"
+                            variant="primary"
+                            icon="receipt"
+                            loading-target="openTransactionFromSeat('{{ $seatCart->uid }}')">
+                            Lihat Detail Transaksi
+                        </x-admin.button>
+                    @endif
+                </div>
+            </div>
+        @endif
+    </x-admin.modal>
+
     <!-- Edit Ticket Modal -->
     <x-admin.modal name="edit-ticket-modal" title="Edit Kategori Tiket" icon="pencil" maxWidth="3xl" :viewportScroll="true">
         <form wire:submit="updateTicket" class="space-y-4">
             <div>
                 <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Nama
                     Kategori</label>
-                <x-admin.input wire:model="editingHarga.kategori" placeholder="Contoh: VIP, Reguler..." required />
+                <x-admin.input wire:model="editingHarga.kategori" placeholder="Contoh: VIP, Reguler..." required
+                    :error="$errors->first('editingHarga.kategori')" />
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Stok
                         (Qty)</label>
-                    <x-admin.input type="number" wire:model="editingHarga.qty" required />
+                    <x-admin.input type="number" wire:model="editingHarga.qty" min="0" required
+                        :error="$errors->first('editingHarga.qty')" />
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Harga
                         (Rp)</label>
-                    <x-admin.input type="number" wire:model="editingHarga.harga" required />
+                    <x-admin.input type="number" wire:model="editingHarga.harga" min="0" required
+                        :error="$errors->first('editingHarga.harga')" />
                 </div>
                 <div>
                     <label class="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Maksimal per
@@ -1756,23 +1898,37 @@
         <div wire:loading.remove wire:target="editTalent, openAddTalentModal">
             <form wire:submit="addTalent" class="space-y-4">
                 <div class="flex flex-col items-center justify-center mb-4">
-                    <div
-                        class="w-24 h-24 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-700 border-2 border-dashed border-slate-300 dark:border-slate-600 flex items-center justify-center relative group">
-                        @if ($talentImage)
-                            <img src="{{ $talentImage->temporaryUrl() }}" class="w-full h-full object-cover">
-                        @elseif ($existingTalentImage)
-                            <img src="{{ asset('storage/talent/' . $existingTalentImage) }}"
-                                class="w-full h-full object-cover">
-                        @else
-                            <i data-lucide="image" class="w-8 h-8 text-slate-300"></i>
-                        @endif
-                        <label
-                            class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer text-white text-[10px] font-bold uppercase tracking-wider">
-                            Upload
-                            <input type="file" wire:model="talentImage" class="hidden"
-                                accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
-                        </label>
-                    </div>
+                    <label for="talentImageUpload" class="relative inline-block cursor-pointer group">
+                        <div
+                            class="w-24 h-24 rounded-full overflow-hidden bg-slate-100 dark:bg-slate-700 border-2 border-dashed border-slate-300 dark:border-slate-600 flex items-center justify-center relative group-hover:border-indigo-400 transition-colors">
+                            @if ($talentImage)
+                                <img src="{{ $talentImage->temporaryUrl() }}" class="w-full h-full object-cover">
+                            @elseif ($existingTalentImage)
+                                <img src="{{ asset('storage/talent/' . $existingTalentImage) }}"
+                                    class="w-full h-full object-cover">
+                            @else
+                                <svg class="w-8 h-8 text-slate-300 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <rect width="18" height="18" x="3" y="3" rx="2" ry="2"></rect>
+                                    <circle cx="9" cy="9" r="2"></circle>
+                                    <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"></path>
+                                </svg>
+                            @endif
+                            <span
+                                class="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white text-[10px] font-bold uppercase tracking-wider">
+                                Upload
+                            </span>
+                        </div>
+                        <span
+                            class="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-indigo-600 group-hover:bg-indigo-700 text-white border-2 border-white dark:border-slate-800 shadow-md flex items-center justify-center transition-colors"
+                            title="Upload foto talent" aria-hidden="true">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"></path>
+                                <circle cx="12" cy="13" r="3"></circle>
+                            </svg>
+                        </span>
+                        <input id="talentImageUpload" type="file" wire:model="talentImage" class="hidden"
+                            accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp">
+                    </label>
                     @error('talentImage')
                         <p class="text-rose-500 text-[10px] mt-1">{{ $message }}</p>
                     @enderror

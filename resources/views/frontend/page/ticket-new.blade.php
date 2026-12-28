@@ -44,9 +44,9 @@
         }
         .seat-legend-dot.is-available,
         .seat-btn.is-available {
-            background: rgba(16, 185, 129, 0.14);
-            border-color: rgba(16, 185, 129, 0.55);
-            color: #10b981;
+            background: #10b981;
+            border-color: #059669;
+            color: #ffffff;
         }
         .seat-legend-dot.is-selected,
         .seat-btn.is-selected {
@@ -57,16 +57,20 @@
         }
         .seat-legend-dot.is-locked,
         .seat-btn.is-locked {
-            background: rgba(148, 163, 184, 0.18);
-            border-color: rgba(148, 163, 184, 0.35);
-            color: #94a3b8;
+            background: rgba(148, 163, 184, 0.22);
+            border-color: rgba(148, 163, 184, 0.45);
+            color: #64748b;
+            text-decoration: line-through;
+            opacity: 0.65;
             cursor: not-allowed;
         }
         .seat-legend-dot.is-disabled,
         .seat-btn.is-disabled {
-            background: rgba(244, 63, 94, 0.14);
-            border-color: rgba(244, 63, 94, 0.4);
-            color: #f43f5e;
+            background: rgba(148, 163, 184, 0.16);
+            border-color: rgba(148, 163, 184, 0.35);
+            color: #94a3b8;
+            text-decoration: line-through;
+            opacity: 0.6;
             cursor: not-allowed;
         }
         .seat-btn {
@@ -82,9 +86,9 @@
         }
         .seat-btn.is-available:hover {
             transform: translateY(-1px);
-            background: rgba(99, 102, 241, 0.18);
-            border-color: #6366f1;
-            color: #6366f1;
+            background: #059669;
+            border-color: #047857;
+            color: #ffffff;
         }
     </style>
     <div class="ticket-top-spacer"></div>

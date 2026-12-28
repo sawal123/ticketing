@@ -397,6 +397,92 @@ class TenantOwnershipSecurityTest extends TestCase
         $this->assertDatabaseHas('hargas', ['id' => $hargaA->id, 'qty' => 30]);
     }
 
+    public function test_update_ticket_releases_expired_reservations_before_checking_minimum_qty(): void
+    {
+        [$tenantA] = $this->tenants();
+        $buyer = $this->user(['role' => 'user', 'email' => 'buyer-expired@example.test']);
+        $eventA = $this->event($tenantA);
+        $hargaA = $this->harga($eventA, ['qty' => 30, 'sold_qty' => 13, 'reserved_qty' => 12]);
+
+        $expiredCart = Cart::create([
+            'uid' => (string) Str::uuid(),
+            'user_uid' => $buyer->uid,
+            'event_uid' => $eventA->uid,
+            'status' => Cart::STATUS_RESERVED,
+            'expires_at' => now()->subHours(2),
+            'invoice' => 'INV-EXP-LOCK',
+            'is_guest' => false,
+        ]);
+
+        HargaCart::create([
+            'harga_id' => $hargaA->id,
+            'orderBy' => 1,
+            'uid' => $expiredCart->uid,
+            'event_uid' => $eventA->uid,
+            'quantity' => 12,
+            'harga_ticket' => $hargaA->harga,
+            'kategori_harga' => $hargaA->kategori,
+        ]);
+
+        // Reducing qty to 20 succeeds once the expired 12-ticket reservation is auto-released (13 sold < 20)
+        Livewire::actingAs($tenantA)
+            ->test(EventDetail::class, ['uid' => $eventA->uid])
+            ->call('editTicket', $hargaA->id)
+            ->set('editingHarga.qty', 20)
+            ->call('updateTicket')
+            ->assertHasNoErrors();
+
+        $this->assertDatabaseHas('hargas', [
+            'id' => $hargaA->id,
+            'qty' => 20,
+            'sold_qty' => 13,
+            'reserved_qty' => 0,
+        ]);
+
+        // Active (unexpired) reservation still blocks reducing qty below sold + active reserved
+        $activeCart = Cart::create([
+            'uid' => (string) Str::uuid(),
+            'user_uid' => $buyer->uid,
+            'event_uid' => $eventA->uid,
+            'status' => Cart::STATUS_RESERVED,
+            'expires_at' => now()->addMinutes(10),
+            'invoice' => 'INV-ACT-LOCK',
+            'is_guest' => false,
+        ]);
+
+        HargaCart::create([
+            'harga_id' => $hargaA->id,
+            'orderBy' => 1,
+            'uid' => $activeCart->uid,
+            'event_uid' => $eventA->uid,
+            'quantity' => 10,
+            'harga_ticket' => $hargaA->harga,
+            'kategori_harga' => $hargaA->kategori,
+        ]);
+
+        $hargaA->refresh()->forceFill(['qty' => 30, 'reserved_qty' => 10])->save();
+
+        Livewire::actingAs($tenantA)
+            ->test(EventDetail::class, ['uid' => $eventA->uid])
+            ->call('editTicket', $hargaA->id)
+            ->set('editingHarga.qty', 20)
+            ->call('updateTicket')
+            ->assertHasErrors('editingHarga.qty');
+
+        $this->assertDatabaseHas('hargas', [
+            'id' => $hargaA->id,
+            'qty' => 30,
+            'reserved_qty' => 10,
+        ]);
+
+        // Talent upload icon badge & normal-sized Tambah Talent button render cleanly
+        Livewire::actingAs($tenantA)
+            ->test(EventDetail::class, ['uid' => $eventA->uid])
+            ->assertSee('title="Upload foto talent"', false)
+            ->assertSee('Tambah Talent')
+            ->assertDontSee('!px-3 !py-1.5 !text-[10px] font-black uppercase tracking-widest', false);
+    }
+
     private function tenants(): array
     {
         return [

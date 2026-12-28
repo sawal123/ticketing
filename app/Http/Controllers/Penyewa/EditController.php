@@ -12,7 +12,9 @@ use App\Models\Partner;
 use App\Models\Talent;
 use App\Models\User;
 use App\Models\Voucher;
+use App\Services\Agreements\AgreementVersioningService;
 use App\Services\SecureImageStorage;
+use App\Services\Tickets\TicketReservationService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -83,7 +85,7 @@ class EditController extends Controller
         $event->save();
         $this->images->delete('cover', $oldCover);
 
-        app(\App\Services\Agreements\AgreementVersioningService::class)
+        app(AgreementVersioningService::class)
             ->checkForContractualChanges($event, (string) Auth::user()?->uid);
 
         return redirect('/dashboard/event/eventDetail/'.$request->uid)->with('success', 'Berhasil di Update');
@@ -123,6 +125,8 @@ class EditController extends Controller
 
         $id = $request->id;
         $harga = $this->ownedHargaQuery($id)->firstOrFail();
+        app(TicketReservationService::class)->releaseExpiredForEvent((string) $harga->uid);
+        $harga->refresh();
 
         if ((int) $request->qty < $this->minimumLockedQty($harga)) {
             return redirect()->back()->with('error', 'Qty tiket tidak boleh lebih kecil dari jumlah tiket yang sudah terjual atau sedang dipesan.');
@@ -340,7 +344,14 @@ class EditController extends Controller
     private function minimumLockedQty(Harga $harga): int
     {
         $cartQuantity = (int) $harga->hargaCarts()
-            ->whereHas('cart', fn ($query) => $query->whereIn('status', self::LOCKED_QTY_STATUSES))
+            ->whereHas('cart', function ($query) {
+                $query->whereIn('status', self::LOCKED_QTY_STATUSES)
+                    ->where(function ($activeQuery) {
+                        $activeQuery->whereNotIn('status', Cart::ACTIVE_RESERVATION_STATUSES)
+                            ->orWhereNull('expires_at')
+                            ->orWhere('expires_at', '>', now());
+                    });
+            })
             ->sum('quantity');
 
         return max((int) $harga->sold_qty + (int) $harga->reserved_qty, $cartQuantity);
