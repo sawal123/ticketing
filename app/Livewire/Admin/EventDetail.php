@@ -189,7 +189,6 @@ class EventDetail extends Component
 
     public function mount($uid)
     {
-        $this->authorizeAdminAction();
         $this->eventUid = $uid;
     }
 
@@ -1581,7 +1580,6 @@ class EventDetail extends Component
 
     public function render()
     {
-        $this->authorizeAdminAction();
         $this->sanitizeFilters();
 
         $event = $this->getEventData();

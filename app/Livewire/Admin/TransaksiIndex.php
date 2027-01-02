@@ -44,11 +44,6 @@ class TransaksiIndex extends Component
         'eventUid' => ['except' => ''],
     ];
 
-    public function mount(): void
-    {
-        $this->ensureAdmin();
-    }
-
     private function allowedStatuses(): array
     {
         return [
@@ -277,8 +272,6 @@ class TransaksiIndex extends Component
 
     public function render()
     {
-        $this->ensureAdmin();
-
         $transactions = $this->filteredQuery()->paginate(15);
 
         return view('livewire.admin.transaksi-index', [

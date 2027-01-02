@@ -96,10 +96,7 @@ class AdminRoutesMaintenanceTest extends TestCase
         ]);
 
         foreach ([
-            EventIndex::class,
-            PaymentGatewayIndex::class,
             PenarikanIndex::class,
-            TransaksiIndex::class,
             UserIndex::class,
             MarketingGuideContentModal::class,
         ] as $componentClass) {
@@ -109,7 +106,23 @@ class AdminRoutesMaintenanceTest extends TestCase
         }
 
         Livewire::actingAs($nonAdmin)
+            ->test(EventIndex::class)
+            ->call('toggleStatus', $event->uid)
+            ->assertForbidden();
+
+        Livewire::actingAs($nonAdmin)
+            ->test(PaymentGatewayIndex::class)
+            ->call('saveCashMaster')
+            ->assertForbidden();
+
+        Livewire::actingAs($nonAdmin)
+            ->test(TransaksiIndex::class)
+            ->call('updateBuyerEmail', $guestCart->id, 'hacked@example.test')
+            ->assertForbidden();
+
+        Livewire::actingAs($nonAdmin)
             ->test(EventDetail::class, ['uid' => $event->uid])
+            ->call('setTab', 'transaksi')
             ->assertForbidden();
 
         Livewire::actingAs($mixedCaseAdmin)

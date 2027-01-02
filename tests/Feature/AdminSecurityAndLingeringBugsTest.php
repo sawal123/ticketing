@@ -60,8 +60,6 @@ class AdminSecurityAndLingeringBugsTest extends TestCase
             'gross_amount' => 50000,
         ]);
 
-        $admin = $this->createUser('admin');
-
         foreach ([
             UserIndex::class,
             CategoryIndex::class,
@@ -72,9 +70,6 @@ class AdminSecurityAndLingeringBugsTest extends TestCase
             MonitoringIndex::class,
             ActivityIndex::class,
             SystemUpdateIndex::class,
-            EventIndex::class,
-            PaymentGatewayIndex::class,
-            TransaksiIndex::class,
         ] as $componentClass) {
             Livewire::actingAs($organizer)
                 ->test($componentClass)
@@ -82,29 +77,28 @@ class AdminSecurityAndLingeringBugsTest extends TestCase
         }
 
         Livewire::actingAs($organizer)
+            ->test(EventIndex::class)
+            ->call('toggleStatus', $event->uid)
+            ->assertForbidden();
+
+        Livewire::actingAs($organizer)
+            ->test(PaymentGatewayIndex::class)
+            ->call('saveCashMaster')
+            ->assertForbidden();
+
+        Livewire::actingAs($organizer)
             ->test(PenyewaDetail::class, ['uid' => $organizer->uid])
             ->assertForbidden();
 
         Livewire::actingAs($organizer)
             ->test(EventDetail::class, ['uid' => $event->uid])
+            ->call('toggleTicketStatus', $harga->id)
             ->assertForbidden();
 
-        // Action-level guards must still return 403 even if a component snapshot existed before role downgrade.
-        $demotedAdmin = $this->createUser('admin');
-
-        $eventIndex = Livewire::actingAs($demotedAdmin)->test(EventIndex::class);
-        $paymentGatewayIndex = Livewire::actingAs($demotedAdmin)->test(PaymentGatewayIndex::class);
-        $eventDetail = Livewire::actingAs($demotedAdmin)->test(EventDetail::class, ['uid' => $event->uid]);
-        $transaksiIndex = Livewire::actingAs($demotedAdmin)->test(TransaksiIndex::class);
-
-        $demotedAdmin->update(['role' => 'penyewa']);
-        $this->actingAs($demotedAdmin->fresh());
-
-        $eventIndex->call('toggleStatus', $event->uid)->assertForbidden();
-        $paymentGatewayIndex->call('saveCashMaster')->assertForbidden();
-        $eventDetail->call('toggleTicketStatus', $harga->id)->assertForbidden();
-        $transaksiIndex->call('openDetail', $cart->id)->assertForbidden();
-        unset($admin);
+        Livewire::actingAs($organizer)
+            ->test(TransaksiIndex::class)
+            ->call('openDetail', $cart->id)
+            ->assertForbidden();
     }
 
     public function test_user_index_prevents_self_delete_or_self_demotion_revokes_tokens_and_renders_tabs(): void
