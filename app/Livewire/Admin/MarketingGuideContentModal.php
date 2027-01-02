@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Services\MarketingGuide\MarketingGuideContentService;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\On;
 
 class MarketingGuideContentModal extends MarketingGuideContentEditor
@@ -70,6 +71,8 @@ class MarketingGuideContentModal extends MarketingGuideContentEditor
 
     public function render()
     {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
+
         return view('livewire.admin.marketing-guide-content-editor', [
             'modalOnly' => true,
             'blockTypes' => MarketingGuideContentService::BLOCK_TYPES,

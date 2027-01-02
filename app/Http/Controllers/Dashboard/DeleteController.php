@@ -97,6 +97,8 @@ class DeleteController extends Controller
 
     public function deleteEvent($uid)
     {
+        $this->ensureAdmin();
+
         $coverToDelete = null;
         $talentImagesToDelete = [];
 

@@ -20,6 +20,7 @@ use App\Services\Tickets\TicketReservationService;
 use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\URL;
@@ -29,7 +30,12 @@ use Throwable;
 
 class BuyTicketController extends Controller
 {
-    protected $data_pay = 1;
+    protected Collection $data_pay;
+
+    public function __construct()
+    {
+        $this->data_pay = collect();
+    }
 
     protected function payment(Event $event)
     {
@@ -327,13 +333,18 @@ class BuyTicketController extends Controller
             return redirect()->back()->with('error', 'Pendaftaran individual atau tim hanya dapat checkout satu tiket.');
         }
 
+        $partner = Schema::hasColumn('carts', 'partner_uid')
+            ? app(PartnerReferralService::class)->resolveForEvent($request, $event)
+            : null;
+
         try {
             if (Auth::check()) {
                 $reservation = $reservationService->reserveForUserEvent(
                     $event,
                     Auth::user()->uid,
                     $items,
-                    $seatIds
+                    $seatIds,
+                    $partner
                 );
             } else {
                 $guestSessionKeyHash = $ownershipService->guestSessionKeyHash($request);
@@ -344,7 +355,8 @@ class BuyTicketController extends Controller
                     $guestSessionKeyHash,
                     $issuedToken['hash'],
                     $items,
-                    $seatIds
+                    $seatIds,
+                    $partner
                 );
 
                 if ($reservation['created']) {
@@ -360,20 +372,6 @@ class BuyTicketController extends Controller
         if (! $reservation['created']) {
             return redirect($ownershipService->detailUrl($cart))
                 ->with('error', 'Anda masih memiliki reservation aktif untuk event ini.');
-        }
-
-        if (Schema::hasColumn('carts', 'partner_uid')) {
-            $partner = app(PartnerReferralService::class)->resolveForEvent($request, $event);
-            if ($partner) {
-                $cart->partner_uid = $partner->uid;
-                $cart->setRelation('partner', $partner);
-                $pricing = app(TicketPricingService::class)->calculateCart($cart);
-                $cart->partner_discount_amount = (int) ($pricing['partner_discount'] ?? 0);
-                $cart->partner_commission_type = $partner->hasActiveCommission() ? $partner->commission_type : null;
-                $cart->partner_commission_value = $partner->hasActiveCommission() ? $partner->commission_value : null;
-                $cart->partner_commission_amount = (int) ($pricing['partner_commission'] ?? 0);
-                $cart->save();
-            }
         }
 
         return redirect($ownershipService->detailUrl($cart));

@@ -90,6 +90,80 @@
             border-color: #047857;
             color: #ffffff;
         }
+        .btn-buy-seat {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 9px 18px;
+            border-radius: 999px;
+            border: 0;
+            background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+            color: #ffffff;
+            font-size: 12.5px;
+            font-weight: 700;
+            line-height: 1.2;
+            cursor: pointer;
+            white-space: nowrap;
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+            transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+        }
+        .btn-buy-seat:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 16px rgba(79, 70, 229, 0.35);
+            filter: brightness(1.06);
+        }
+        .seat-picker-modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 1050;
+            background: rgba(15, 23, 42, 0.72);
+            backdrop-filter: blur(4px);
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .seat-picker-modal-overlay.open {
+            display: flex;
+        }
+        .seat-picker-modal-card {
+            width: 100%;
+            max-width: 720px;
+            max-height: 88vh;
+            display: flex;
+            flex-direction: column;
+            background: var(--surface, #ffffff);
+            color: var(--text, #0f172a);
+            border: 1px solid var(--border, rgba(148, 163, 184, 0.25));
+            border-radius: 22px;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.35);
+            overflow: hidden;
+        }
+        .seat-picker-modal-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+        }
+        .seat-picker-modal-body {
+            flex: 1;
+            min-height: 0;
+            overflow-y: auto;
+            padding: 18px 20px;
+        }
+        .seat-picker-modal-footer {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 14px 20px;
+            border-top: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+            background: var(--surface2, rgba(148, 163, 184, 0.06));
+        }
     </style>
     <div class="ticket-top-spacer"></div>
     <div class="ticket-mobile-back" style="max-width:1280px;margin:0 auto 12px;padding:0 20px;">
@@ -158,9 +232,24 @@
                     </div>
                 @endif
 
-                @if (! empty($seatMapEnabled) && ! empty($seatSections) && $seatSections->isNotEmpty())
+                @php
+                    $hasSeatPicker = ! empty($seatMapEnabled) && ! empty($seatSections) && $seatSections->isNotEmpty();
+                    $seatsByHarga = $hasSeatPicker ? $seatSections->flatten(1)->groupBy('harga_id') : collect();
+                    $seatedCategoryList = $hasSeatPicker
+                        ? $list->filter(fn ($item) => $seatsByHarga->has($item->id))->values()
+                        : collect();
+                @endphp
+
+                @if ($hasSeatPicker)
+                    <div class="seat-inputs-holder"></div>
                     <div class="panel-body" style="overflow-y: auto; max-height: 430px; padding-right: 6px;">
-                        @include('frontend.partials.seat-map-picker')
+                        @foreach ($seatedCategoryList as $hargaItem)
+                            @include('frontend.partials.ticket-seat-tier', [
+                                'tierItem' => $hargaItem,
+                                'tierSeats' => $seatsByHarga->get($hargaItem->id, collect()),
+                                'wrapperClass' => 'ticket-tier',
+                            ])
+                        @endforeach
 
                         @if (! empty($nonSeatedList) && $nonSeatedList->isNotEmpty())
                             <div style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--border, rgba(148,163,184,0.3));">
@@ -414,11 +503,18 @@
                 <form action="{{ url('/checkout') }}" method="post" class="ticket-purchase-form" style="flex:1;min-height:0;display:flex;flex-direction:column;">
                     <input type="hidden" name="event_uid" value="{{ $ticket->uid }}">
 
-                    @if (! empty($seatMapEnabled) && ! empty($seatSections) && $seatSections->isNotEmpty())
+                    @if ($hasSeatPicker)
                         @csrf
+                        <div class="seat-inputs-holder"></div>
 
                         <div class="sheet-tiers-scroll" style="flex:1;min-height:0;overflow-y:auto;padding-bottom:16px;-webkit-overflow-scrolling:touch;">
-                            @include('frontend.partials.seat-map-picker')
+                            @foreach ($seatedCategoryList as $hargaItemMobile)
+                                @include('frontend.partials.ticket-seat-tier', [
+                                    'tierItem' => $hargaItemMobile,
+                                    'tierSeats' => $seatsByHarga->get($hargaItemMobile->id, collect()),
+                                    'wrapperClass' => 'sheet-tier',
+                                ])
+                            @endforeach
 
                             @if (! empty($nonSeatedList) && $nonSeatedList->isNotEmpty())
                                 <div style="margin-top:16px;padding-top:14px;border-top:1px dashed var(--border, rgba(148,163,184,0.3));">
@@ -478,6 +574,46 @@
             </div>
         </div>
     </div>
+
+    @if ($hasSeatPicker)
+        <!-- SEAT MAP MODAL PICKER -->
+        <div id="seatMapPickerModal" class="seat-picker-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="seatMapModalTitle">
+            <div class="seat-picker-modal-card">
+                <div class="seat-picker-modal-header">
+                    <div>
+                        <div id="seatMapModalTitle" style="font-size:16px;font-weight:800;">Pilih Kursi</div>
+                        <div id="seatMapModalSubtitle" style="font-size:12px;opacity:0.75;margin-top:2px;">Klik kursi tersedia pada denah di bawah ini.</div>
+                    </div>
+                    <button type="button" onclick="closeSeatMapModal()" aria-label="Tutup denah kursi"
+                        style="width:34px;height:34px;border-radius:999px;border:1px solid var(--border, rgba(148,163,184,0.3));background:transparent;color:inherit;font-size:20px;line-height:1;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;">
+                        ×
+                    </button>
+                </div>
+
+                <div class="seat-picker-modal-body">
+                    <div id="seatMapShowAllWrap" style="display:none;margin-bottom:10px;justify-content:flex-end;">
+                        <button type="button" onclick="showAllSeatSections()"
+                            style="border:0;background:transparent;color:#6366f1;font-size:12px;font-weight:700;cursor:pointer;text-decoration:underline;">
+                            Tampilkan semua zona kursi
+                        </button>
+                    </div>
+                    @include('frontend.partials.seat-map-picker')
+                </div>
+
+                <div class="seat-picker-modal-footer">
+                    <div>
+                        <div style="font-size:11px;font-weight:700;opacity:0.7;text-transform:uppercase;letter-spacing:0.06em;">Total Kursi Dipilih</div>
+                        <div style="font-size:14px;font-weight:800;">
+                            <span id="seatModalCount">0</span> kursi · <span id="seatModalTotal">Rp 0</span>
+                        </div>
+                    </div>
+                    <button type="button" onclick="closeSeatMapModal()" class="btn-buy-seat" style="padding:10px 22px;">
+                        Simpan Pilihan
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
 
     <div class="footer-space"></div>
 
@@ -628,14 +764,89 @@
         const isEventSalesClosed = {{ $eventSalesClosed ? 'true' : 'false' }};
         const isSeatMapMode = {{ ! empty($seatMapEnabled) && ! empty($seatSections) && $seatSections->isNotEmpty() ? 'true' : 'false' }};
         const selectedSeatMap = new Map();
+        const seatPickerModal = document.getElementById('seatMapPickerModal');
+
+        function openSeatMapModal(targetHargaId = null, categoryName = '') {
+            if (!seatPickerModal || isEventSalesClosed) {
+                return;
+            }
+
+            const titleEl = document.getElementById('seatMapModalTitle');
+            if (titleEl) {
+                titleEl.textContent = categoryName ? `Pilih Kursi · ${categoryName}` : 'Pilih Kursi';
+            }
+
+            const sections = seatPickerModal.querySelectorAll('.seat-section-card');
+            const uniqueHargaIds = new Set(
+                Array.from(sections)
+                    .map(sec => sec.getAttribute('data-section-harga-id'))
+                    .filter(Boolean)
+            );
+            const showAllWrap = document.getElementById('seatMapShowAllWrap');
+
+            if (targetHargaId && uniqueHargaIds.size > 1) {
+                sections.forEach(sec => {
+                    sec.style.display = sec.getAttribute('data-section-harga-id') === String(targetHargaId) ? 'flex' : 'none';
+                });
+                if (showAllWrap) showAllWrap.style.display = 'flex';
+            } else {
+                sections.forEach(sec => {
+                    sec.style.display = 'flex';
+                });
+                if (showAllWrap) showAllWrap.style.display = 'none';
+            }
+
+            seatPickerModal.classList.add('open');
+            document.body.style.overflow = 'hidden';
+        }
+
+        function showAllSeatSections() {
+            if (!seatPickerModal) return;
+            seatPickerModal.querySelectorAll('.seat-section-card').forEach(sec => {
+                sec.style.display = 'flex';
+            });
+            const showAllWrap = document.getElementById('seatMapShowAllWrap');
+            if (showAllWrap) showAllWrap.style.display = 'none';
+        }
+
+        function closeSeatMapModal() {
+            if (!seatPickerModal) return;
+            seatPickerModal.classList.remove('open');
+            const ticketModal = document.getElementById('ticketModal');
+            if (!ticketModal || !ticketModal.classList.contains('open')) {
+                document.body.style.overflow = '';
+            }
+        }
+
+        window.openSeatMapModal = openSeatMapModal;
+        window.closeSeatMapModal = closeSeatMapModal;
+        window.showAllSeatSections = showAllSeatSections;
+
+        if (seatPickerModal) {
+            seatPickerModal.addEventListener('click', function(e) {
+                if (e.target === seatPickerModal) {
+                    closeSeatMapModal();
+                }
+            });
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && seatPickerModal.classList.contains('open')) {
+                    closeSeatMapModal();
+                }
+            });
+        }
 
         function syncSeatMapUi() {
             let grandTotal = 0;
             const seatCodes = [];
+            const seatsByHarga = new Map();
 
             selectedSeatMap.forEach(item => {
                 grandTotal += item.price;
                 seatCodes.push(item.seatCode);
+                if (!seatsByHarga.has(item.hargaId)) {
+                    seatsByHarga.set(item.hargaId, []);
+                }
+                seatsByHarga.get(item.hargaId).push(item.seatCode);
             });
 
             document.querySelectorAll(".seat-btn").forEach(btn => {
@@ -649,6 +860,29 @@
 
             document.querySelectorAll(".selected-seats-preview").forEach(el => {
                 el.textContent = seatCodes.length > 0 ? seatCodes.join(", ") : "Belum memilih kursi";
+            });
+
+            const modalCountEl = document.getElementById('seatModalCount');
+            if (modalCountEl) modalCountEl.textContent = String(selectedSeatMap.size);
+            const modalTotalEl = document.getElementById('seatModalTotal');
+            if (modalTotalEl) modalTotalEl.textContent = "Rp " + grandTotal.toLocaleString("id-ID");
+
+            document.querySelectorAll("[data-seated-harga-preview]").forEach(el => {
+                const hargaId = el.getAttribute("data-seated-harga-preview");
+                const chosen = seatsByHarga.get(hargaId) || [];
+                if (chosen.length > 0) {
+                    el.textContent = "Dipilih: " + chosen.join(", ");
+                    el.style.display = "inline-flex";
+                } else {
+                    el.textContent = "";
+                    el.style.display = "none";
+                }
+            });
+
+            document.querySelectorAll("[data-open-seat-modal]").forEach(btn => {
+                const hargaId = btn.getAttribute("data-open-seat-modal");
+                const chosen = seatsByHarga.get(hargaId) || [];
+                btn.textContent = chosen.length > 0 ? `Ubah (${chosen.length})` : "Beli";
             });
 
             document.querySelectorAll(".seat-inputs-holder").forEach(holder => {
@@ -730,6 +964,15 @@
         // 🔥 EVENT LISTENER UNTUK KLIK (DELEGASI)
         document.addEventListener("click", function(e) {
             if (isEventSalesClosed) {
+                return;
+            }
+
+            const openSeatBtn = e.target.closest("[data-open-seat-modal]");
+            if (openSeatBtn) {
+                openSeatMapModal(
+                    openSeatBtn.getAttribute("data-open-seat-modal"),
+                    openSeatBtn.getAttribute("data-category-name") || ""
+                );
                 return;
             }
 

@@ -1,6 +1,4 @@
 <div class="seat-map-wrapper" style="display:flex;flex-direction:column;gap:12px;">
-    <div class="seat-inputs-holder"></div>
-
     <div style="padding:8px 12px;border-radius:10px;background:rgba(15,23,42,0.88);color:#ffffff;text-align:center;font-size:11px;font-weight:800;letter-spacing:0.22em;text-transform:uppercase;">
         PANGGUNG / STAGE
     </div>
@@ -25,7 +23,9 @@
             $rowsGrouped = $sectionSeats->groupBy('row_label');
             $availableCount = $sectionSeats->where('status', \App\Models\EventSeat::STATUS_AVAILABLE)->count();
         @endphp
-        <div style="padding:12px;border-radius:12px;border:1px solid var(--border, rgba(148,163,184,0.25));background:var(--surface2, rgba(255,255,255,0.03));display:flex;flex-direction:column;gap:8px;">
+        <div class="seat-section-card"
+            data-section-harga-id="{{ $sectionHarga?->id }}"
+            style="padding:12px;border-radius:12px;border:1px solid var(--border, rgba(148,163,184,0.25));background:var(--surface2, rgba(255,255,255,0.03));display:flex;flex-direction:column;gap:8px;">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;">
                 <div>
                     <div style="font-weight:800;font-size:13px;">{{ $sectionName }}</div>

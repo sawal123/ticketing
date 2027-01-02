@@ -99,6 +99,7 @@ class EventEndedAndLocationRegionTest extends TestCase
 
         $seatResponse = $this->get('/ticket/'.$event->slug);
         $seatResponse->assertOk();
+        $seatResponse->assertDontSee('data-open-seat-modal="'.$harga->id.'"', false);
         $seatResponse->assertSee('data-available="0"', false);
         $seatResponse->assertSee('const isEventSalesClosed = true;', false);
     }

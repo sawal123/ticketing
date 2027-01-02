@@ -24,6 +24,7 @@ class EventIndex extends Component
 
     public function updatingSearch()
     {
+        $this->ensureAdmin();
         $this->resetPage();
     }
 

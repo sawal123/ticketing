@@ -6,6 +6,7 @@ use App\Models\Cart;
 use App\Services\Reports\FinancialReportService;
 use App\Services\Reports\SpreadsheetExportService;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -128,6 +129,7 @@ class TransaksiIndex extends Component
 
     public function resetFilters()
     {
+        $this->ensureAdmin();
         $this->search = '';
         $this->status = 'SUCCESS';
         $this->date = '';
@@ -138,7 +140,7 @@ class TransaksiIndex extends Component
 
     public function openDetail($id)
     {
-        abort_unless(strtolower((string) auth()->user()?->role) === 'admin', 403);
+        $this->ensureAdmin();
         $this->selectedTrx = Cart::with(['event', 'users', 'hargaCarts'])->findOrFail($id);
 
         $this->discount = 0;
@@ -153,7 +155,7 @@ class TransaksiIndex extends Component
 
     public function updateBuyerEmail(int $cartId, string $email): array
     {
-        abort_unless(auth()->user()?->role === 'admin', 403);
+        $this->ensureAdmin();
 
         $validated = Validator::make(
             ['email' => trim($email)],
@@ -244,7 +246,7 @@ class TransaksiIndex extends Component
 
     public function exportXlsx()
     {
-        abort_unless(strtolower((string) auth()->user()?->role) === 'admin', 403);
+        $this->ensureAdmin();
 
         $sheets = app(FinancialReportService::class)->adminTransactionSheets($this->filteredQuery());
         $fileName = 'rekap-transaksi-admin-'.now()->format('YmdHis').'.xlsx';
@@ -254,7 +256,7 @@ class TransaksiIndex extends Component
 
     public function exportCsv()
     {
-        abort_unless(strtolower((string) auth()->user()?->role) === 'admin', 403);
+        $this->ensureAdmin();
 
         $sheets = app(FinancialReportService::class)->adminTransactionSheets($this->filteredQuery());
         $sheet = $sheets[0];
@@ -275,5 +277,10 @@ class TransaksiIndex extends Component
         return view('livewire.admin.transaksi-index', [
             'transactions' => $transactions,
         ])->layout('admin.layout', ['title' => 'Daftar Transaksi']);
+    }
+
+    private function ensureAdmin(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
     }
 }

@@ -67,6 +67,8 @@ class PenarikanIndex extends Component
 
     public function setStatusFilter(string $status): void
     {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
+
         if (! in_array($status, self::ALLOWED_STATUS_FILTERS, true)) {
             return;
         }
@@ -124,6 +126,8 @@ class PenarikanIndex extends Component
 
     public function render()
     {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
+
         $penarikans = $this->filteredQuery()->paginate(10);
 
         return view('livewire.admin.penarikan-index', [

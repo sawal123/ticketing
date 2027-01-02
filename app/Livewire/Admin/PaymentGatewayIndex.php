@@ -110,6 +110,7 @@ class PaymentGatewayIndex extends Component
 
     public function updatedSearch()
     {
+        $this->ensureAdmin();
         $this->resetPage();
     }
 
