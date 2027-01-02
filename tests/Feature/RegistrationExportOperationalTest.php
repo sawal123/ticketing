@@ -93,7 +93,7 @@ class RegistrationExportOperationalTest extends TestCase
         $this->assertSame(EventRegistration::STATUS_SUCCESS, $data[7]);
         $this->assertSame('', $data[8]);
         $this->assertSame('', $data[9]);
-        $this->assertStringContainsString('2026', (string) $data[10]);
+        $this->assertStringContainsString($registration->created_at->timezone('Asia/Jakarta')->format('Y'), (string) $data[10]);
         $this->assertSame('Institut A', $data[11]);
         $this->assertSame('U15', $data[12]);
     }
@@ -133,7 +133,7 @@ class RegistrationExportOperationalTest extends TestCase
         $this->assertSame('Cash', $data[6]);
         $this->assertSame('3', $data[8]);
         $this->assertSame('Anggota 2', $data[9]);
-        $this->assertStringContainsString('2026', (string) $data[10]);
+        $this->assertStringContainsString($registration->created_at->timezone('Asia/Jakarta')->format('Y'), (string) $data[10]);
         $this->assertSame('Competitive', $data[11]);
     }
 
