@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Dashboard;
 use App\Http\Controllers\Controller;
 use App\Models\Bank;
 use App\Models\Contact;
-use App\Models\Event;
 use App\Models\Harga;
 use App\Models\Slider;
 use App\Models\Talent;
@@ -15,9 +14,10 @@ use App\Services\SecureImageStorage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class addController extends Controller
 {
@@ -105,19 +105,29 @@ class addController extends Controller
 
     public function addAdmin(Request $request)
     {
-        $mail = User::where('email', $request->email)->first();
+        $this->ensureAdmin();
+
+        $normalizedEmail = Str::lower(trim((string) $request->input('email')));
+        $request->merge(['email' => $normalizedEmail]);
+
+        $mail = User::whereRaw('LOWER(email) = ?', [$normalizedEmail])->first();
         if ($mail) {
             return redirect()->back()->with('gagal', 'Email sudah terdaftar');
         }
+
         $validate = Validator::make($request->all(), [
             'nama' => 'required|string|max:255',
-            'email' => 'required|string|email',
-            'tanggal' => 'date',
-            'kota' => 'string|max:50',
+            'email' => 'required|string|email|max:255|unique:users,email',
+            'tanggal' => 'nullable|date',
+            'kota' => 'nullable|string|max:50',
             'alamat' => 'required|string|max:255',
             'nomor' => 'required|numeric',
             'gender' => 'required|string|max:20',
+            'role' => ['required', Rule::in(['user', 'admin', 'penyewa'])],
+            'password' => ['required', 'string', 'min:8', 'regex:/^(?=.*[A-Za-z])(?=.*\d).+$/'],
             'gambar' => SecureImageStorage::rules(),
+        ], [
+            'password.regex' => 'Password harus mengandung huruf dan angka.',
         ]);
         $validate->validate();
         $uid = Str::uuid();
@@ -135,31 +145,31 @@ class addController extends Controller
         $user = new User;
         $user->uid = $uid;
         $user->name = $request->nama;
-        $user->email = $request->email;
-        $user->birthday = $request->tanggal;
-        $user->kota = $request->kota;
+        $user->email = $normalizedEmail;
+        $user->birthday = $request->filled('tanggal') ? $request->tanggal : '-';
+        $user->kota = $request->filled('kota') ? $request->kota : '-';
         $user->alamat = $request->alamat;
         $user->nomor = $request->nomor;
         $user->gender = $request->gender;
         $user->role = $request->role;
+        $user->password = Hash::make($request->password);
 
         if ($request->hasFile('gambar')) {
             $user->gambar = $this->images->storeBasename($request->file('gambar'), 'user');
         }
 
-        if ($request->password !== null) {
-            $user->password = bcrypt($request->password);
-        }
         $user->save();
 
         if ($request->role === 'penyewa') {
             return redirect()->back()->with('addUser', 'Penyewa Berhasil Di Tambah');
-        } else {
-            return redirect()->back()->with('addUser', 'Admin Berhasil Di Tambah');
         }
 
-        // dd($request->poto);
+        return redirect()->back()->with('addUser', 'Admin Berhasil Di Tambah');
+    }
 
+    private function ensureAdmin(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
     }
 
     public function addContact(Request $request)

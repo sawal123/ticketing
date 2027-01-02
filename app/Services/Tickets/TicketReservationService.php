@@ -8,6 +8,7 @@ use App\Models\Event;
 use App\Models\EventRegistration;
 use App\Models\Harga;
 use App\Models\HargaCart;
+use App\Models\Partner;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Models\Voucher;
@@ -27,9 +28,14 @@ class TicketReservationService
 {
     public const RESERVATION_MINUTES = 15;
 
-    public function reserveForUserEvent(Event $event, string $userUid, array $items, array $seatIds = []): array
-    {
-        return DB::transaction(function () use ($event, $userUid, $items, $seatIds) {
+    public function reserveForUserEvent(
+        Event $event,
+        string $userUid,
+        array $items,
+        array $seatIds = [],
+        ?Partner $partner = null
+    ): array {
+        return DB::transaction(function () use ($event, $userUid, $items, $seatIds, $partner) {
             User::where('uid', $userUid)->lockForUpdate()->firstOrFail();
 
             $expiredCarts = Cart::where('event_uid', $event->uid)
@@ -61,7 +67,7 @@ class TicketReservationService
             }
 
             return [
-                'cart' => $this->reserve($event, $userUid, $items, [], $seatIds),
+                'cart' => $this->reserve($event, $userUid, $items, [], $seatIds, $partner),
                 'created' => true,
             ];
         }, 3);
@@ -72,9 +78,10 @@ class TicketReservationService
         string $guestSessionKeyHash,
         string $guestTokenHash,
         array $items,
-        array $seatIds = []
+        array $seatIds = [],
+        ?Partner $partner = null
     ): array {
-        return DB::transaction(function () use ($event, $guestSessionKeyHash, $guestTokenHash, $items, $seatIds) {
+        return DB::transaction(function () use ($event, $guestSessionKeyHash, $guestTokenHash, $items, $seatIds, $partner) {
             $expiredCarts = Cart::where('event_uid', $event->uid)
                 ->where('is_guest', true)
                 ->where('guest_session_key', $guestSessionKeyHash)
@@ -110,7 +117,7 @@ class TicketReservationService
                     'is_guest' => true,
                     'guest_session_key' => $guestSessionKeyHash,
                     'guest_token_hash' => $guestTokenHash,
-                ], $seatIds),
+                ], $seatIds, $partner),
                 'created' => true,
             ];
         }, 3);
@@ -149,6 +156,12 @@ class TicketReservationService
             || $cart->isReservationExpired()) {
             throw ValidationException::withMessages([
                 'voucher' => 'Reservation sudah expired atau cart tidak valid.',
+            ]);
+        }
+
+        if ($cart->hasActivePaymentLink()) {
+            throw ValidationException::withMessages([
+                'voucher' => 'Voucher tidak dapat diubah setelah link pembayaran dibuat.',
             ]);
         }
 
@@ -266,6 +279,8 @@ class TicketReservationService
             $firstItem->save();
         }
 
+        $this->clearPaymentSnapshotWhenPrePayment($cart);
+
         return ['voucher' => $voucher, 'discount' => $discount];
     }
 
@@ -304,6 +319,12 @@ class TicketReservationService
             ]);
         }
 
+        if ($cart->hasActivePaymentLink()) {
+            throw ValidationException::withMessages([
+                'voucher' => 'Voucher tidak dapat diubah setelah link pembayaran dibuat.',
+            ]);
+        }
+
         $this->releaseVoucherReservationLocked($cart);
 
         CartVoucher::where('uid', $cart->uid)
@@ -313,6 +334,20 @@ class TicketReservationService
             'voucher' => null,
             'disc' => 0,
         ]);
+
+        $this->clearPaymentSnapshotWhenPrePayment($cart);
+    }
+
+    private function clearPaymentSnapshotWhenPrePayment(Cart $cart): void
+    {
+        if ($cart->status !== Cart::STATUS_RESERVED) {
+            return;
+        }
+
+        $cart->clearPaymentFeeSnapshot();
+        if ($cart->isDirty()) {
+            $cart->save();
+        }
     }
 
     public function cancelOwnedReservation(string $cartUid, string $userUid): Cart
@@ -409,7 +444,7 @@ class TicketReservationService
         return $cart;
     }
 
-    public function reserve(Event $event, ?string $userUid, array $items, array $guestAttributes = [], array $seatIds = []): Cart
+    public function assertEventPurchasable(Event $event): void
     {
         if ($event->status !== 'active' || (string) $event->konfirmasi !== '1') {
             throw ValidationException::withMessages([
@@ -444,8 +479,19 @@ class TicketReservationService
                 }
             }
         }
+    }
 
-        return DB::transaction(function () use ($event, $userUid, $items, $guestAttributes, $seatIds) {
+    public function reserve(
+        Event $event,
+        ?string $userUid,
+        array $items,
+        array $guestAttributes = [],
+        array $seatIds = [],
+        ?Partner $partner = null
+    ): Cart {
+        $this->assertEventPurchasable($event);
+
+        return DB::transaction(function () use ($event, $userUid, $items, $guestAttributes, $seatIds, $partner) {
             $hargaIds = collect($items)->pluck('harga_id')->unique()->sort()->values()->all();
             $hargas = Harga::whereIn('id', $hargaIds)
                 ->where('uid', $event->uid)
@@ -554,6 +600,17 @@ class TicketReservationService
             }
 
             app(EventSeatMapService::class)->lockSeatsForCartLocked($event, $cart, $seatIds, $items);
+
+            if ($partner && Schema::hasColumn('carts', 'partner_uid')) {
+                $cart->partner_uid = $partner->uid;
+                $cart->setRelation('partner', $partner);
+                $pricing = app(TicketPricingService::class)->calculateCart($cart);
+                $cart->partner_discount_amount = (int) ($pricing['partner_discount'] ?? 0);
+                $cart->partner_commission_type = $partner->hasActiveCommission() ? $partner->commission_type : null;
+                $cart->partner_commission_value = $partner->hasActiveCommission() ? $partner->commission_value : null;
+                $cart->partner_commission_amount = (int) ($pricing['partner_commission'] ?? 0);
+                $cart->save();
+            }
 
             return $cart;
         }, 3);

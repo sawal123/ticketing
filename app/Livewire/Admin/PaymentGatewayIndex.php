@@ -82,6 +82,8 @@ class PaymentGatewayIndex extends Component
 
     public function mount(): void
     {
+        $this->ensureAdmin();
+
         $globalCash = Event::globalCashMasterConfig();
         $this->defaultCashFeeFixed = (string) $globalCash['fixed'];
         $this->defaultCashFeePercent = (string) $globalCash['percent'];
@@ -110,6 +112,7 @@ class PaymentGatewayIndex extends Component
 
     public function updatedSearch()
     {
+        $this->ensureAdmin();
         $this->resetPage();
     }
 
@@ -413,6 +416,8 @@ class PaymentGatewayIndex extends Component
 
     public function render()
     {
+        $this->ensureAdmin();
+
         $gateways = PaymentGateway::query()
             ->when($this->search, function ($query) {
                 $query->where(function ($sub) {

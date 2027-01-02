@@ -16,6 +16,7 @@ use App\Models\EventRegistration;
 use App\Models\Harga;
 use App\Models\Landing;
 use App\Models\Penarikan;
+use App\Models\PlatformLegalProfile;
 use App\Models\ProfileEmailChangeOtp;
 use App\Models\Slider;
 use App\Models\Talent;
@@ -36,6 +37,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -490,23 +492,40 @@ class editController extends Controller
 
     public function editUser(Request $request)
     {
+        $this->ensureAdmin();
+
+        $request->validate([
+            'uid' => 'required|string',
+        ]);
+
+        $user = User::where('uid', $request->uid)->firstOrFail();
+
+        $normalizedEmail = Str::lower(trim((string) $request->input('email')));
+        $request->merge(['email' => $normalizedEmail]);
+
         $validate = Validator::make($request->all(), [
             'nama' => 'required|string|max:255',
-            'email' => 'required|string|email',
-            'tanggal' => 'date',
-            'kota' => 'string|max:50',
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
+            'tanggal' => 'nullable|date',
+            'kota' => 'nullable|string|max:50',
             'alamat' => 'required|string|max:255',
             'nomor' => 'required|numeric',
             'gender' => 'required|string|max:20',
+            'password' => ['nullable', 'string', 'min:8', 'regex:/^(?=.*[A-Za-z])(?=.*\d).+$/'],
             'poto' => SecureImageStorage::rules(),
+        ], [
+            'password.regex' => 'Password harus mengandung huruf dan angka.',
         ]);
         $validate->validate();
 
-        $user = User::where('uid', $request->uid)->first();
         $user->name = $request->nama;
-        $user->email = $request->email;
-        $user->birthday = $request->tanggal;
-        $user->kota = $request->kota;
+        $user->email = $normalizedEmail;
+        if ($request->filled('tanggal')) {
+            $user->birthday = $request->tanggal;
+        }
+        if ($request->filled('kota')) {
+            $user->kota = $request->kota;
+        }
         $user->alamat = $request->alamat;
         $user->nomor = $request->nomor;
         $user->gender = $request->gender;
@@ -517,23 +536,23 @@ class editController extends Controller
             $user->gambar = $this->images->storeBasename($request->file('poto'), 'user');
         }
 
-        if ($request->password !== null) {
-            $user->password = bcrypt($request->password);
+        if (filled($request->password)) {
+            $user->password = Hash::make($request->password);
         }
         $user->save();
         $this->images->delete('user', $oldImage);
 
         if ($user->role === 'penyewa') {
             return redirect()->back()->with('editUser', 'Penyewa Berhasil Diubah');
-        } else {
-            return redirect()->back()->with('editUser', 'Admin Berhasil Diubah');
         }
-        // dd($request->poto);
 
+        return redirect()->back()->with('editUser', 'Admin Berhasil Diubah');
     }
 
     public function editCashes(Request $request)
     {
+        $this->ensureAdmin();
+
         $validate = Validator::make($request->all(), [
             'uid' => 'required|string',
             'nama' => 'required|string|max:255',
@@ -545,7 +564,7 @@ class editController extends Controller
         ]);
         $validate->validate();
 
-        $cashes = Cash::where('uid', $request->uid)->first();
+        $cashes = Cash::where('uid', $request->uid)->firstOrFail();
         $cashes->name = $request->nama;
         $cashes->email = $request->email;
         $cashes->lahir = $request->lahir;
@@ -559,6 +578,8 @@ class editController extends Controller
 
     public function setujuiEvent($data)
     {
+        $this->ensureAdmin();
+
         $event = Event::where('uid', $data)->firstOrFail();
 
         try {
@@ -572,7 +593,7 @@ class editController extends Controller
 
     public function editStatusInvoice(Request $request)
     {
-        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
+        $this->ensureAdmin();
 
         $request->validate([
             'uid' => 'required|string',
@@ -584,16 +605,20 @@ class editController extends Controller
             $status = strtoupper((string) $penarikan->status);
 
             if ($status === Penarikan::STATUS_PENDING) {
-                $penarikan->status = Penarikan::STATUS_PROCESSING;
-                $penarikan->processing_at = now();
+                $penarikan->fill(array_merge([
+                    'status' => Penarikan::STATUS_PROCESSING,
+                    'processing_at' => now(),
+                ], $this->ownerBankSnapshot()));
                 $penarikan->save();
 
                 return;
             }
 
             if ($status === Penarikan::STATUS_PROCESSING) {
-                $penarikan->status = Penarikan::STATUS_SUCCESS;
-                $penarikan->approved_at = now();
+                $penarikan->fill(array_merge([
+                    'status' => Penarikan::STATUS_SUCCESS,
+                    'approved_at' => now(),
+                ], $this->ownerBankSnapshot()));
                 $penarikan->save();
 
                 return;
@@ -609,6 +634,8 @@ class editController extends Controller
 
     public function editTransaksi(Request $request)
     {
+        $this->ensureAdmin();
+
         $request->validate([
             'uid' => ['required', 'string'],
             'status' => ['required', 'string'],
@@ -624,6 +651,8 @@ class editController extends Controller
         TicketReservationService $reservationService,
         CheckoutRegistrationService $registrationService
     ) {
+        $this->ensureAdmin();
+
         $validated = $request->validate([
             'uid' => ['required', 'string'],
         ]);
@@ -687,6 +716,32 @@ class editController extends Controller
         }
 
         return redirect()->back()->with('success', 'Transaksi berhasil dikonfirmasi.');
+    }
+
+    private function ensureAdmin(): void
+    {
+        abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
+    }
+
+    private function ownerBankSnapshot(): array
+    {
+        if (! Schema::hasTable('platform_legal_profiles') || ! Schema::hasColumn('penarikans', 'owner_bank_name')) {
+            return [];
+        }
+
+        $profile = PlatformLegalProfile::query()
+            ->where('profile_key', PlatformLegalProfile::DEFAULT_KEY)
+            ->first();
+
+        if (! $profile) {
+            return [];
+        }
+
+        return [
+            'owner_bank_name' => $profile->bank_name,
+            'owner_bank_account_number' => $profile->bank_account_number,
+            'owner_bank_account_holder' => $profile->bank_account_holder,
+        ];
     }
 
     private function dispatchTransactionTicketEmail(Cart $cart): void

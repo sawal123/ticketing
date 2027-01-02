@@ -3,23 +3,31 @@
 namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
+use App\Models\Cart;
 use App\Models\PaymentGateway;
+use App\Services\Payments\PaymentConfigurationAuditService;
 use App\Services\SecureImageStorage;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class PaymentGatewayController extends Controller
 {
-    public function __construct(private SecureImageStorage $images) {}
+    public function __construct(
+        private SecureImageStorage $images,
+        private PaymentConfigurationAuditService $auditService
+    ) {}
 
     /**
      * Display a listing of the resource.
      */
     public function index()
     {
+        $this->ensureAdmin();
+
         $payment = PaymentGateway::paginate(20);
 
-        // dd($payment);
         return view('backend.content.payment.payment-gateaway', compact('payment'));
     }
 
@@ -28,7 +36,7 @@ class PaymentGatewayController extends Controller
      */
     public function create()
     {
-        //
+        $this->ensureAdmin();
     }
 
     /**
@@ -36,10 +44,12 @@ class PaymentGatewayController extends Controller
      */
     public function store(Request $request)
     {
+        $this->ensureAdmin();
+
         $validated = $request->validate([
             'payment' => 'required|string|max:100',
-            'category' => 'required|string',
-            'biaya' => 'required|numeric',
+            'category' => 'required|string|max:100',
+            'biaya' => 'required|numeric|min:0',
             'biaya_type' => 'required|in:rupiah,persen',
             'icon' => SecureImageStorage::rules(),
             'is_active' => 'required|boolean',
@@ -62,7 +72,7 @@ class PaymentGatewayController extends Controller
      */
     public function show(PaymentGateway $paymentGateway)
     {
-        //
+        $this->ensureAdmin();
     }
 
     /**
@@ -70,7 +80,7 @@ class PaymentGatewayController extends Controller
      */
     public function edit(PaymentGateway $paymentGateway)
     {
-        //
+        $this->ensureAdmin();
     }
 
     /**
@@ -78,23 +88,57 @@ class PaymentGatewayController extends Controller
      */
     public function update(Request $request, PaymentGateway $paymentGateway)
     {
-        $request->validate([
+        $actor = $this->ensureAdmin();
+
+        $validated = $request->validate([
+            'payment' => 'required|string|max:100',
+            'category' => 'nullable|string|max:100',
+            'biaya' => 'required|numeric|min:0',
+            'biaya_type' => 'required|in:rupiah,persen',
+            'is_active' => 'required|boolean',
             'icon' => SecureImageStorage::rules(),
         ]);
-
-        // dd($paymentGateway);
-        $paymentGateway->payment = $request->payment;
-        $paymentGateway->biaya = $request->biaya;
-        $paymentGateway->biaya_type = $request->biaya_type;
-        $paymentGateway->is_active = $request->is_active;
 
         $oldIcon = null;
         if ($request->hasFile('icon')) {
             $oldIcon = $paymentGateway->icon;
-            $paymentGateway->icon = $this->images->store($request->file('icon'), 'payment-icons');
+            $validated['icon'] = $this->images->store($request->file('icon'), 'payment-icons');
         }
 
-        $paymentGateway->save();
+        DB::transaction(function () use ($actor, $paymentGateway, $validated) {
+            $lockedGateway = PaymentGateway::query()->lockForUpdate()->findOrFail($paymentGateway->id);
+            $oldValues = [
+                'is_active' => (bool) $lockedGateway->is_active,
+            ];
+
+            $lockedGateway->payment = $validated['payment'];
+            if (array_key_exists('category', $validated) && filled($validated['category'])) {
+                $lockedGateway->category = $validated['category'];
+            }
+            $lockedGateway->biaya = $validated['biaya'];
+            $lockedGateway->biaya_type = $validated['biaya_type'];
+            $lockedGateway->is_active = (bool) $validated['is_active'];
+            if (array_key_exists('icon', $validated)) {
+                $lockedGateway->icon = $validated['icon'];
+            }
+            $lockedGateway->save();
+
+            $newValues = [
+                'is_active' => (bool) $lockedGateway->is_active,
+            ];
+
+            if ($this->auditService->changedKeys($oldValues, $newValues) !== []) {
+                $this->auditService->record(
+                    $actor,
+                    'payment_gateway_status_updated',
+                    $oldValues,
+                    $newValues,
+                    null,
+                    $lockedGateway
+                );
+            }
+        });
+
         $this->images->delete('payment-icons', $oldIcon);
         $this->images->delete('icon_payment', $oldIcon);
 
@@ -106,12 +150,24 @@ class PaymentGatewayController extends Controller
      */
     public function destroy(PaymentGateway $paymentGateway)
     {
-        // $gateway = PaymentGateway::findOrFail($id);
+        $this->ensureAdmin();
+
+        if (Cart::where('payment_type', $paymentGateway->slug)->exists()) {
+            return redirect()->back()->with('error', 'Gagal: Payment Gateway ini memiliki riwayat transaksi dan tidak dapat dihapus.');
+        }
 
         $this->images->delete('payment-icons', $paymentGateway->icon);
         $this->images->delete('icon_payment', $paymentGateway->icon);
         $paymentGateway->delete();
 
         return redirect()->back()->with('success', 'Data berhasil dihapus.');
+    }
+
+    private function ensureAdmin()
+    {
+        $actor = Auth::user();
+        abort_unless($actor !== null && strtolower((string) $actor->role) === 'admin', 403);
+
+        return $actor;
     }
 }

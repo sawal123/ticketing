@@ -22,8 +22,14 @@ class EventIndex extends Component
 
     protected $updatesQueryString = ['search'];
 
+    public function mount(): void
+    {
+        $this->ensureAdmin();
+    }
+
     public function updatingSearch()
     {
+        $this->ensureAdmin();
         $this->resetPage();
     }
 
@@ -118,6 +124,8 @@ class EventIndex extends Component
 
     public function render()
     {
+        $this->ensureAdmin();
+
         $hasShowOnLanding = Schema::hasColumn('events', 'show_on_landing');
 
         $selectColumns = [

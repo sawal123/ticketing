@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminEventMouPdfController;
 use App\Http\Controllers\AdminEventReviewFileController;
+use App\Http\Controllers\AdminMenuEventController;
 use App\Http\Controllers\Api\SlideController;
 use App\Http\Controllers\Auth\GoogleController;
 use App\Http\Controllers\Auth\UserLoginController;
@@ -80,8 +81,6 @@ use App\Livewire\Dashboard\SettingsIndex;
 use App\Livewire\Dashboard\StaffIndex;
 use App\Livewire\Dashboard\TanyaAgent;
 use App\Livewire\Dashboard\VoucherIndex;
-use App\Models\Event;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -363,23 +362,7 @@ Route::prefix('admin')
         Route::get('/marketing-guide/content', MarketingGuideContentEditor::class)->name('admin.marketing-guide.content');
         Route::get('/marketing-guide/content/preview', [MarketingGuideController::class, 'preview'])->name('admin.marketing-guide.content.preview');
         Route::get('/system-update', SystemUpdateIndex::class)->name('admin.system-update');
-        Route::get('/menu-events', function (Request $request) {
-            abort_unless(strtolower((string) Auth::user()?->role) === 'admin', 403);
-
-            $search = mb_substr(trim((string) $request->query('q', '')), 0, 100);
-            $escaped = addcslashes($search, '\\%_');
-
-            $events = Event::query()
-                ->select(['uid', 'event', 'tanggal', 'status'])
-                ->when($search !== '', function ($query) use ($escaped) {
-                    $query->where('event', 'like', "%{$escaped}%");
-                })
-                ->orderByDesc('created_at')
-                ->limit(20)
-                ->get();
-
-            return response()->json(['events' => $events]);
-        })->name('admin.menu-events');
+        Route::get('/menu-events', AdminMenuEventController::class)->name('admin.menu-events');
 
         // =========================================================
         // LEGACY ADMIN (MOVED TO /old)

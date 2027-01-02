@@ -189,6 +189,7 @@ class EventDetail extends Component
 
     public function mount($uid)
     {
+        $this->authorizeAdminAction();
         $this->eventUid = $uid;
     }
 
@@ -199,7 +200,7 @@ class EventDetail extends Component
 
     private function canManagePaymentTab(): bool
     {
-        return optional(Auth::user())->role === 'admin';
+        return strtolower((string) Auth::user()?->role) === 'admin';
     }
 
     private function canManageAgreementReview(): bool
@@ -388,6 +389,7 @@ class EventDetail extends Component
 
     public function setTab($tab)
     {
+        $this->authorizeAdminAction();
         $this->activeTab = $tab;
         $this->sanitizeFilters();
 
@@ -1178,6 +1180,7 @@ class EventDetail extends Component
 
     public function resetFilters()
     {
+        $this->authorizeAdminAction();
         $this->filterPayment = 'all';
         $this->filterRange = null;
         $this->searchTransaction = '';
@@ -1578,6 +1581,7 @@ class EventDetail extends Component
 
     public function render()
     {
+        $this->authorizeAdminAction();
         $this->sanitizeFilters();
 
         $event = $this->getEventData();

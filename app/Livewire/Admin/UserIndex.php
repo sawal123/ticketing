@@ -55,6 +55,7 @@ class UserIndex extends Component
 
     public function updatedSearch()
     {
+        $this->ensureAdmin();
         $this->resetPage();
     }
 
@@ -232,6 +233,14 @@ class UserIndex extends Component
     public function confirmDelete($id)
     {
         $this->ensureAdmin();
+
+        if ($this->activeTab === 'guest') {
+            $this->deletingId = null;
+            session()->flash('error', 'Data tamu transaksi tidak dapat dihapus dari manajemen pengguna.');
+
+            return;
+        }
+
         $this->deletingId = $id;
         $this->dispatch('open-modal', name: 'delete-user-modal');
     }
@@ -257,6 +266,28 @@ class UserIndex extends Component
                 ->whereIn('uid', Cash::where('email', $cash->email)->select('uid'))
                 ->latest('created_at')
                 ->get();
+        } elseif ($this->activeTab === 'guest') {
+            $cart = $this->nonCashGuestCartQuery()->findOrFail($id);
+            $this->historyUser = (object) [
+                'id' => $cart->id,
+                'name' => $cart->ticket_holder_name ?: 'Guest',
+                'email' => $cart->ticket_recipient_email ?: '-',
+            ];
+
+            $this->historyItems = $this->nonCashGuestCartQuery()
+                ->select(['id', 'uid', 'user_uid', 'event_uid', 'invoice', 'status', 'konfirmasi', 'scanned_at', 'created_at'])
+                ->with([
+                    'event:id,uid,event',
+                    'hargaCarts:id,uid,kategori_harga,quantity,harga_ticket',
+                ])
+                ->when(filled($cart->ticket_recipient_email), function ($query) use ($cart) {
+                    $query->where('ticket_recipient_email', $cart->ticket_recipient_email);
+                }, function ($query) use ($cart) {
+                    $query->whereKey($cart->id);
+                })
+                ->latest('created_at')
+                ->limit(20)
+                ->get();
         } else {
             $user = User::findOrFail($id);
             $this->historyUser = $user;
@@ -277,6 +308,14 @@ class UserIndex extends Component
     public function delete()
     {
         $this->ensureAdmin();
+
+        if ($this->activeTab === 'guest') {
+            $this->dispatch('close-modal', name: 'delete-user-modal');
+            $this->deletingId = null;
+            session()->flash('error', 'Data tamu transaksi tidak dapat dihapus dari manajemen pengguna.');
+
+            return;
+        }
 
         if ($this->deletingId) {
             if ($this->activeTab === 'cashes') {
@@ -355,6 +394,8 @@ class UserIndex extends Component
 
     public function render()
     {
+        $this->ensureAdmin();
+
         if ($this->activeTab === 'cashes') {
             $latestCashes = Cash::query()
                 ->selectRaw('MAX(id) as latest_id')

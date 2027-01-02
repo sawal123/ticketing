@@ -111,14 +111,16 @@ class TransactionController extends Controller
                     ];
                 }
 
-                if ($cart->hasActivePaymentLink() && $this->requestedGatewayMatchesCart($cart, $request->input('payment_gateway_id'))) {
-                    return ['redirect_url' => $cart->link, 'expired' => false];
-                }
-
                 $event = $cart->event;
 
                 if (! $event) {
                     throw ValidationException::withMessages(['cart_uid' => 'Event tidak tersedia.']);
+                }
+
+                $reservationService->assertEventPurchasable($event);
+
+                if ($cart->hasActivePaymentLink() && $this->requestedGatewayMatchesCart($cart, $request->input('payment_gateway_id'))) {
+                    return ['redirect_url' => $cart->link, 'expired' => false];
                 }
 
                 $eventGateway = EventPaymentGateway::query()
@@ -206,6 +208,7 @@ class TransactionController extends Controller
                     throw ValidationException::withMessages(['cart_uid' => 'Cart kosong atau tidak valid.']);
                 }
 
+                $cart->clearPaymentFeeSnapshot();
                 $pricing = $pricingService->calculateCart($cart, $gateway);
 
                 if (! $pricing['payment_gateway_available']) {
@@ -345,6 +348,26 @@ class TransactionController extends Controller
                 ->withInput($this->recipientInput($request))
                 ->withErrors(['msg' => collect($exception->errors())->flatten()->first()]);
         } catch (Exception $exception) {
+            if (filled($cartUid)) {
+                try {
+                    DB::transaction(function () use ($request, $cartUid, $ownershipService) {
+                        $failedCart = $ownershipService->findOwnedCart($request, (string) $cartUid, true);
+
+                        if ($failedCart
+                            && in_array($failedCart->status, Cart::ACTIVE_RESERVATION_STATUSES, true)
+                            && ! $failedCart->hasActivePaymentLink()
+                            && blank($failedCart->link)) {
+                            $failedCart->clearPaymentFeeSnapshot();
+                            if ($failedCart->isDirty()) {
+                                $failedCart->save();
+                            }
+                        }
+                    }, 3);
+                } catch (Exception) {
+                    // Best-effort snapshot cleanup after Midtrans failure.
+                }
+            }
+
             Log::error('Gagal membuat transaksi Midtrans', [
                 'cart_uid' => $cartUid,
                 'user_uid' => Auth::user()->uid ?? null,

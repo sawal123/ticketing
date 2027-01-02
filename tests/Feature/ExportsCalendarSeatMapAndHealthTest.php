@@ -471,9 +471,11 @@ class ExportsCalendarSeatMapAndHealthTest extends TestCase
 
         $this->assertTrue((bool) $event->fresh()->seat_map_enabled);
 
-        // Event page displays interactive Seat Map picker
+        // Event page displays Beli button trigger on seated tier & Seat Map modal picker
         $this->get('/ticket/'.$event->slug)
             ->assertOk()
+            ->assertSee('data-open-seat-modal="'.$harga->id.'"', false)
+            ->assertSee('seatMapPickerModal', false)
             ->assertSee('VIP-A2')
             ->assertSee('PANGGUNG / STAGE');
 
@@ -635,9 +637,11 @@ class ExportsCalendarSeatMapAndHealthTest extends TestCase
         $seatMapService->generateSectionSeats($event, $seatedVip, 'VIP', ['A'], 4);
         $seatA1 = EventSeat::where('event_uid', $event->uid)->where('seat_code', 'VIP-A1')->firstOrFail();
 
-        // Landing displays both interactive seat map (VIP) and quantity selector (Festival Standing)
+        // Landing displays Beli trigger for seated VIP, modal picker, and quantity selector for Festival Standing
         $this->get('/ticket/'.$event->slug)
             ->assertOk()
+            ->assertSee('data-open-seat-modal="'.$seatedVip->id.'"', false)
+            ->assertSee('seatMapPickerModal', false)
             ->assertSee('VIP-A1')
             ->assertSee('Tiket Non-Kursi')
             ->assertSee('Festival Standing');

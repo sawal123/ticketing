@@ -203,6 +203,23 @@ class Cart extends Model
             && ($this->payment_link_expires_at === null || $this->payment_link_expires_at->isFuture());
     }
 
+    public function clearPaymentFeeSnapshot(): void
+    {
+        foreach ([
+            'gross_amount' => null,
+            'internet_fee' => 0,
+            'payment_fee_mode' => null,
+            'payment_fee_fixed' => null,
+            'payment_fee_percent' => null,
+            'payment_link_expires_at' => null,
+            'midtrans_fee_amount' => 0,
+        ] as $column => $value) {
+            if (Schema::hasColumn('carts', $column)) {
+                $this->{$column} = $value;
+            }
+        }
+    }
+
     public function recipientSnapshotLocked(): bool
     {
         return $this->hasActivePaymentLink()
